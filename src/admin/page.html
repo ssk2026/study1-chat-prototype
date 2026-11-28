@@ -26,6 +26,12 @@
   <div class="app" id="appView" hidden>
     <header class="topbar">
       <div class="brand"><span class="mark small" aria-hidden="true">S1</span><strong>연구 관리자</strong></div>
+      <nav class="tabs" aria-label="관리자 메뉴">
+        <a href="#participants" data-tab="participants">참가자 현황</a>
+        <a href="#errors" data-tab="errors">오류 기록 <span class="tab-count" id="errorTabCount" hidden></span></a>
+        <a href="#coding" data-tab="coding">대화 코딩</a>
+        <a href="#codes" data-tab="codes">코드 만들기</a>
+      </nav>
       <div class="top-actions">
         <span class="muted" id="refreshedAt"></span>
         <button class="btn" id="refreshBtn" type="button">새로고침</button>
@@ -34,6 +40,7 @@
     </header>
 
     <main class="main">
+      <div class="tab-view" data-view="participants">
       <section class="stats" id="stats" aria-label="진행 현황 요약"></section>
 
       <section class="toolbar" aria-label="검색과 일괄 작업">
@@ -90,18 +97,20 @@
         <p class="empty" id="emptyState" hidden></p>
       </section>
 
-      <details class="panel-block" id="errorLog">
-        <summary>오류 기록 <span class="muted" id="errorLogCount"></span></summary>
+      </div>
+
+      <section class="tab-view panel-block" data-view="errors" id="errorLog" hidden>
+        <h2 class="tab-title">오류 기록 <span class="muted" id="errorLogCount"></span></h2>
         <p class="muted small">서버 API 오류와 참가자 화면의 오류(네트워크 끊김, 응답 시간 초과, 스크립트 오류)를 최근 순으로 보여 줍니다. 대화 내용은 기록하지 않습니다.</p>
         <div class="error-tools">
           <label class="check-field"><input type="checkbox" id="unlinkedOnly" /> 참가자를 특정할 수 없는 오류만</label>
           <button class="btn small" id="reloadErrors" type="button">다시 불러오기</button>
         </div>
         <div class="table-wrap inner"><table class="grid compact"><thead><tr><th>시각</th><th>참가자 코드</th><th>구분</th><th>과제</th><th>위치</th><th>상태</th><th>내용</th></tr></thead><tbody id="errorRows"></tbody></table></div>
-      </details>
+      </section>
 
-      <details class="panel-block" id="coderPanel">
-        <summary>대화 코딩 · 코더 관리</summary>
+      <section class="tab-view panel-block" data-view="coding" id="coderPanel" hidden>
+        <h2 class="tab-title">대화 코딩 · 코더 관리</h2>
         <p class="muted small">코더는 <a href="/coding" target="_blank" rel="noopener">/coding</a> 페이지에서 등록된 코더 번호로 들어와 대화를 코딩합니다. 코더 번호를 아는 사람은 그 코더로 들어올 수 있으니, 추측하기 어려운 번호를 쓰고 코더에게 따로 전해 주세요.</p>
         <div class="error-tools">
           <form class="create-form" id="coderForm">
@@ -112,17 +121,18 @@
           <a class="btn primary" href="/coding?admin#compare" id="openCompare">코딩 일치율 비교 보기</a>
         </div>
         <div class="table-wrap inner"><table class="grid compact"><thead><tr><th>코더 번호</th><th>이름</th><th>상태</th><th>등록</th><th></th></tr></thead><tbody id="coderRows"></tbody></table></div>
-      </details>
+      </section>
 
-      <details class="panel-block create">
-        <summary>참가자 코드 만들기</summary>
+      <section class="tab-view panel-block create" data-view="codes" hidden>
+        <h2 class="tab-title">참가자 코드 만들기</h2>
+        <p class="muted small">새 코드는 '참가자 현황'에 바로 나타나고 자동으로 선택됩니다. 거기서 엑셀로 내려받아 코드 목록을 챙길 수 있습니다.</p>
         <form class="create-form" id="createForm">
           <label class="field inline"><span>개수</span><input id="createCount" type="number" min="1" max="500" value="10" /></label>
           <label class="field inline"><span>과제 배정</span><select id="createPlan"></select></label>
           <button class="btn" type="submit">코드 만들기</button>
           <span class="muted" id="createResult"></span>
         </form>
-      </details>
+      </section>
     </main>
   </div>
 

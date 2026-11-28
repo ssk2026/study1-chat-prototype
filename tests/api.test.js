@@ -8,7 +8,7 @@ import { POST as chatPOST } from "../api/chat.js";
 import { POST as participantPOST } from "../api/participant.js";
 import { buildHistory } from "../lib/history.js";
 import { task1GreetingText } from "../lib/task1.js";
-import { aiReason, task2OpeningText, TASK2_STATEMENT } from "../lib/task2.js";
+import { aiReason, task2OpeningText, TASK2_SITUATION, TASK2_STATEMENT } from "../lib/task2.js";
 
 const P_RANK = ["손전등", "나침반", "소형 거울", "낙하산", "권총", "두꺼운 외투", "접이식 칼", "응급처치함", "우비", "선글라스"];
 const AI_RANK = ["소형 거울", "낙하산", "나침반", "두꺼운 외투", "손전등", "응급처치함", "접이식 칼", "우비", "선글라스", "권총"];
@@ -337,37 +337,31 @@ test("서버가 모델에 넘기는 첫 발화가 화면의 고정 문구와 같
   assert.ok(task1Client.includes("에 대해 이야기해 볼까요?"), "과제 1 인사 문구가 다릅니다");
 });
 
-test("result: 과제 2 대화 시간(10분)이 지나면 10턴을 채우지 않아도 최종 제출할 수 있다", withBackend(
+
+
+test("result: 제한시간이 없으므로 시간이 오래 지나도 과제 1·2 모두 최소 10턴이 필요하다", withBackend(
   {
-    sessions: [session("s2", "TASK_2_CONFLICT"), session("s3", "TASK_2_CONFLICT")],
-    task2_opinions: [
-      { session_id: "s2", initial_choice: "agree", updated_at: new Date(Date.now() - 11 * 60 * 1000).toISOString() },
-      { session_id: "s3", initial_choice: "agree", updated_at: new Date(Date.now() - 3 * 60 * 1000).toISOString() },
+    sessions: [
+      session("s1", "TASK_1_DESERT", "active", { current_stage: "collaboration", stage_started_at: new Date(Date.now() - 60 * 60 * 1000).toISOString() }),
+      session("s2", "TASK_2_CONFLICT"),
     ],
-    messages: [...userMessages("s2", 3), ...userMessages("s3", 3)],
+    task1_rankings: [{ session_id: "s1", initial_ranking: P_RANK, ai_ranking: AI_RANK }],
+    task2_opinions: [{ session_id: "s2", initial_choice: "agree", updated_at: new Date(Date.now() - 60 * 60 * 1000).toISOString() }],
+    messages: [...userMessages("s1", 3), ...userMessages("s2", 3)],
   },
   async () => {
-    const body = { taskCode: "TASK_2_CONFLICT", finalChoice: "agree", finalReason: "시간 안에 충분히 생각해 보았습니다", complete: true };
-    const timeUp = await call(resultPOST, { ...body, sessionId: "s2" });
-    assert.equal(timeUp.status, 200, JSON.stringify(timeUp.body));
-    const tooEarly = await call(resultPOST, { ...body, sessionId: "s3" });
-    assert.equal(tooEarly.status, 409, "10분 전에는 여전히 10턴이 필요하다");
+    assert.equal((await call(resultPOST, { sessionId: "s1", taskCode: "TASK_1_DESERT", finalRanking: AI_RANK, complete: true })).status, 409);
+    assert.equal((await call(resultPOST, { sessionId: "s2", taskCode: "TASK_2_CONFLICT", finalChoice: "agree", finalReason: "충분히 생각해 보고 판단했습니다", complete: true })).status, 409);
   },
 ));
 
-test("result: 과제 1도 대화 단계 시작 후 10분이 지나면 10턴을 채우지 않아도 최종 순위를 제출할 수 있다", withBackend(
-  {
-    sessions: [
-      session("s1", "TASK_1_DESERT", "active", { current_stage: "collaboration", stage_started_at: new Date(Date.now() - 11 * 60 * 1000).toISOString() }),
-      session("s9", "TASK_1_DESERT", "active", { current_stage: "collaboration", stage_started_at: new Date(Date.now() - 2 * 60 * 1000).toISOString() }),
-    ],
-    task1_rankings: [{ session_id: "s1", initial_ranking: P_RANK, ai_ranking: AI_RANK }, { session_id: "s9", initial_ranking: P_RANK, ai_ranking: AI_RANK }],
-    messages: [...userMessages("s1", 2), ...userMessages("s9", 2)],
-  },
-  async () => {
-    const ok = await call(resultPOST, { sessionId: "s1", taskCode: "TASK_1_DESERT", finalRanking: AI_RANK, complete: true });
-    assert.equal(ok.status, 200, JSON.stringify(ok.body));
-    const early = await call(resultPOST, { sessionId: "s9", taskCode: "TASK_1_DESERT", finalRanking: AI_RANK, complete: true });
-    assert.equal(early.status, 409, "10분 전에는 여전히 10턴이 필요하다");
-  },
-));
+test("과제 2 상황 설명이 화면(소개·오른쪽 패널)과 AI 프롬프트에 같은 문장으로 들어간다", async () => {
+  const page = await readFile(new URL("../src/task2/page.html", import.meta.url), "utf8");
+  const { buildInstructions } = await import("../lib/prompts.js");
+  const prompt = buildInstructions("TASK_2_CONFLICT", { initialChoice: "agree", initialReason: "x", turnIndex: 1 });
+  for (const sentence of TASK2_SITUATION) {
+    assert.equal(page.split(sentence).length - 1, 2, `화면에 두 번(소개·패널) 있어야 합니다: ${sentence.slice(0, 20)}`);
+    assert.ok(prompt.includes(sentence), `프롬프트에 없습니다: ${sentence.slice(0, 20)}`);
+  }
+  assert.ok(page.indexOf("<h2>상황</h2>") < page.indexOf("<h2>주장</h2>"), "소개에서 상황이 주장보다 먼저");
+});

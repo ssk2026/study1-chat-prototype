@@ -1320,3 +1320,48 @@ body.task2-initial-mode #initialStage .panel-action {
     animation-duration: 2.4s;
   }
 }
+
+/* 상황 설명 → 주장 */
+.task2-situation p {
+  margin: 0 0 10px;
+}
+.task2-question {
+  margin: 4px 0 0 !important;
+  font-weight: 800;
+  color: var(--ink);
+}
+.side-scenario .side-question-line {
+  margin-top: 6px;
+  font-weight: 750;
+  color: var(--ink);
+}
+.side-scenario .side-label-claim {
+  display: block;
+  margin-top: 14px;
+}
+
+/* 이유 칸: 15자 이상 표시 */
+.reason-label .min-note {
+  margin-left: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.counter.met {
+  color: var(--brand-dark);
+}
+
+/* 오른쪽 패널: 상황 + 주장이 한눈에 들어오도록 */
+.side-scenario {
+  max-height: 64%;
+  padding: 16px 20px;
+}
+.side-scenario p {
+  font-size: 14px;
+  line-height: 1.6;
+  margin-bottom: 7px;
+}
+.side-scenario h2 {
+  font-size: 17px;
+  margin-bottom: 4px;
+}

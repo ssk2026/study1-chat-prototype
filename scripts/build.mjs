@@ -9,8 +9,12 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PAGES = [
   { src: "src/task1", out: "dist/index.html" },
   { src: "src/task2", out: "dist/task2.html" },
+  { src: "src/admin", out: "dist/admin.html" },
 ];
-const COPIES = [{ src: "src/shared/research-api.js", out: "dist/research-api.js" }];
+const COPIES = [
+  { src: "src/shared/research-api.js", out: "dist/research-api.js" },
+  { src: "src/vendor/xlsx.mini.min.js", out: "dist/vendor/xlsx.mini.min.js" },
+];
 const BANNER = "<!-- 이 파일은 scripts/build.mjs 가 src/ 에서 생성합니다. 직접 수정하지 말고 src/ 를 수정한 뒤 npm run build 를 실행하세요. -->\n";
 
 async function renderPage({ src }) {

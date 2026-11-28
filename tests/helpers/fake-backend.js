@@ -6,6 +6,8 @@ process.env.SUPABASE_URL = "https://supabase.test";
 process.env.SUPABASE_SECRET_KEY = "sb_secret_test";
 process.env.OPENAI_API_KEY = "sk-test";
 process.env.OPENAI_MODEL = "test-model";
+process.env.ADMIN_PASSWORD = "test-admin-password";
+process.env.NODE_ENV = "test";
 
 const PRIMARY_KEYS = { sessions: "id", task1_rankings: "session_id", task2_opinions: "session_id", participant_codes: "code", messages: "id", events: "id" };
 
@@ -20,8 +22,9 @@ export function createBackend(seed = {}) {
   function parseFilters(params) {
     const filters = [];
     for (const [key, value] of params) {
-      if (["select", "order", "limit", "on_conflict"].includes(key)) continue;
-      if (value.startsWith("eq.")) filters.push((row) => String(row[key]) === value.slice(3));
+      if (["select", "order", "limit", "offset", "on_conflict"].includes(key)) continue;
+      if (value === "is.null") filters.push((row) => row[key] == null);
+      else if (value.startsWith("eq.")) filters.push((row) => String(row[key]) === value.slice(3));
       else if (value.startsWith("in.(")) {
         const set = new Set(value.slice(4, -1).split(","));
         filters.push((row) => set.has(String(row[key])));
@@ -40,6 +43,7 @@ export function createBackend(seed = {}) {
     const now = new Date(messageClock += 1000).toISOString();
     if (table === "sessions") return { id: `sess-${idCounter++}`, status: "active", created_at: now, ...row };
     if (table === "messages") return { id: idCounter++, created_at: now, ...row };
+    if (table === "participant_codes") return { status: "issued", task_code: "TASK_1_DESERT", condition_code: "B_AI_COLLABORATIVE_PREDICTION", task_plan: "1-2", task2_status: "not_started", ...row };
     if (table === "events") return { id: idCounter++, created_at: now, ...row };
     return { ...row };
   }
@@ -62,7 +66,8 @@ export function createBackend(seed = {}) {
         const [column, direction] = order.split(".");
         result = [...result].sort((a, b) => (a[column] < b[column] ? -1 : a[column] > b[column] ? 1 : 0) * (direction === "desc" ? -1 : 1));
       }
-      if (params.get("limit")) result = result.slice(0, Number(params.get("limit")));
+      const offset = Number(params.get("offset") || 0);
+      if (params.get("limit")) result = result.slice(offset, offset + Number(params.get("limit")));
       return selectColumns(result, params.get("select"));
     }
     if (method === "PATCH") {
@@ -123,12 +128,12 @@ export function createBackend(seed = {}) {
   };
 }
 
-export function post(handler, body) {
-  return handler(new Request("https://app.test/api", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
+export function post(handler, body, headers = {}) {
+  return handler(new Request("https://app.test/api", { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) }));
 }
 
-export async function call(handler, body) {
-  const response = await post(handler, body);
+export async function call(handler, body, headers) {
+  const response = await post(handler, body, headers);
   return { status: response.status, body: await response.json() };
 }
 

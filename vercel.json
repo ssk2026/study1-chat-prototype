@@ -7,18 +7,57 @@
     }
   },
   "rewrites": [
-    { "source": "/", "destination": "/dist/index.html" },
-    { "source": "/task2", "destination": "/dist/task2.html" },
-    { "source": "/task2.html", "destination": "/dist/task2.html" }
+    {
+      "source": "/",
+      "destination": "/dist/index.html"
+    },
+    {
+      "source": "/task2",
+      "destination": "/dist/task2.html"
+    },
+    {
+      "source": "/task2.html",
+      "destination": "/dist/task2.html"
+    },
+    {
+      "source": "/admin",
+      "destination": "/dist/admin.html"
+    }
   ],
   "headers": [
     {
       "source": "/api/(.*)",
       "headers": [
-        { "key": "Cache-Control", "value": "no-store" },
-        { "key": "X-Content-Type-Options", "value": "nosniff" }
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
+      ]
+    },
+    {
+      "source": "/(admin|dist/admin.html)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        }
       ]
     }
   ]
 }
-

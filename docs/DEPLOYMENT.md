@@ -22,6 +22,10 @@ Add these Production, Preview, and Development environment variables:
 - `SUPABASE_URL`
 - `SUPABASE_SECRET_KEY` — use the current `sb_secret_...` key; keep it server-side
 - `STUDY_VERSION`
+- `PROMPT_VERSION` — bump it whenever a system prompt changes
+- `POST_SURVEY_URL`
+- `ADMIN_PASSWORD` — at least 12 characters; required for the `/admin` page
+- `ADMIN_SESSION_SECRET` (optional) — extra signing secret for admin login tokens
 
 Deploy, then check `/api/health`. Both `configured.openai` and `configured.supabase` must be `true` before participant access is enabled.
 

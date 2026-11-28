@@ -289,7 +289,7 @@
       changed: finalChoice !== state.initialOpinion.choice,
     };
     try {
-      await window.ResearchAPI.saveResult(state, {
+      const saved = await window.ResearchAPI.saveResult(state, {
         taskCode: "TASK_2_CONFLICT",
         conditionCode: state.condition,
         result: {
@@ -300,6 +300,10 @@
           complete: true,
         },
       });
+      if (saved && "nextTask" in saved) {
+        state.nextTask = saved.nextTask;
+        postSurveyUrl = saved.postSurveyUrl || postSurveyUrl;
+      }
     } catch (error) {
       $("#submitFinal").disabled = false;
       showToast(`최종 판단과 해결 방안을 저장하지 못했습니다: ${error.message}`);
@@ -313,9 +317,10 @@
     input.disabled = true;
     sendBtn.disabled = true;
     input.placeholder = "최종 판단과 해결 방안이 제출되었습니다";
-    $("#composerNote").textContent = "모든 과제가 완료되었습니다. 의견 패널에서 사후 설문으로 이동해 주세요.";
+    const toTask1 = state.nextTask === "TASK_1_DESERT";
+    $("#composerNote").textContent = toTask1 ? "과제 2가 완료되었습니다. 의견 패널에서 과제 1로 이동해 주세요." : "모든 과제가 완료되었습니다. 의견 패널에서 사후 설문으로 이동해 주세요.";
     addAI(
-      `<p><b>최종 판단과 해결 방안이 제출되었습니다.</b></p><p>토론에 참여해 주셔서 감사합니다. 오른쪽 의견 패널의 버튼을 눌러 사후 설문에 응답해 주세요.</p>`,
+      `<p><b>최종 판단과 해결 방안이 제출되었습니다.</b></p><p>토론에 참여해 주셔서 감사합니다. 오른쪽 의견 패널의 버튼을 눌러 ${toTask1 ? "과제 1로 이동해" : "사후 설문에 응답해"} 주세요.</p>`,
     );
     showToast("최종 판단과 해결 방안이 저장되었습니다.");
   }
@@ -409,14 +414,19 @@
     $("#task2IntroStart").href = "#";
     document.body.classList.remove("task2-initial-mode");
     setStage("initialStage", 1);
-    showCodeEntry();
+    // 아래에서 코드 입력 이벤트를 연결한 뒤에 화면을 띄웁니다.
+    setTimeout(showCodeEntry, 0);
   }
 
   // ---- 참가자 코드 입력 (과제 1과 같은 코드로 연결) ----
   function showCodeEntry() {
     $("#task2CodeLayer").hidden = false;
     const remembered = window.ResearchAPI.recalledParticipantCode();
-    if (/^\d{8}$/.test(remembered)) $("#task2CodeInput").value = remembered;
+    if (/^\d{8}$/.test(remembered)) {
+      // 처음 화면(동의)이나 과제 1에서 넘어온 경우: 같은 코드로 바로 이어서 시작합니다.
+      $("#task2CodeInput").value = remembered;
+      $("#task2CodeForm").requestSubmit();
+    }
     $("#task2CodeInput").focus();
   }
   function codeError(message) {
@@ -437,6 +447,7 @@
       const data = await window.ResearchAPI.startParticipant(state, { code, taskCode: "TASK_2_CONFLICT" });
       state.participantId = code;
       postSurveyUrl = data.postSurveyUrl || "";
+      if ("nextTask" in data) state.nextTask = data.nextTask;
       state.events.push({ type: "participant_code_accepted", at: new Date().toISOString() });
       $("#task2CodeLayer").hidden = true;
       if (data.taskCompleted) return showAlreadyCompleted();
@@ -449,9 +460,24 @@
     }
   });
   let postSurveyUrl = "";
+  // 완료 화면: 배정된 순서에 과제 1이 남아 있으면 과제 1로, 모두 마쳤으면 사후 설문으로 안내합니다.
   function configureSurvey() {
     const link = $("#postSurveyLink"),
       notice = $("#surveyConfigNotice");
+    link.removeAttribute("target");
+    link.classList.remove("disabled");
+    if (state.nextTask === "TASK_1_DESERT") {
+      $("#completeTitle").textContent = "과제 2가 완료되었습니다";
+      $("#completeLead").textContent = "이어서 과제 1을 진행해 주세요. 과제 1에서도 같은 참가자 코드를 사용합니다. 사후 설문은 모든 과제를 마친 뒤에 안내됩니다.";
+      link.textContent = "과제 1로 이동";
+      window.ResearchAPI.rememberParticipantCode(state.participantId);
+      link.href = "/";
+      notice.textContent = "참가자 코드가 과제 1 화면에 자동으로 입력됩니다.";
+      return;
+    }
+    $("#completeTitle").textContent = "모든 과제가 완료되었습니다";
+    $("#completeLead").textContent = "아래 버튼을 눌러 사후 설문에 응답해 주세요. 연구에 관한 설명은 사후 설문 마지막에서 확인할 수 있습니다.";
+    link.textContent = "사후 설문으로 이동";
     if (window.ResearchAPI.isSimulation()) {
       link.href = "#";
       link.classList.add("disabled");
@@ -461,7 +487,6 @@
     const href = window.ResearchAPI.postSurveyHref(postSurveyUrl, state.participantId);
     if (href) {
       link.href = href;
-      link.classList.remove("disabled");
       link.target = "_blank";
       link.rel = "noopener";
       notice.textContent = "참가자 코드가 자동 입력된 사후 설문이 새 창에서 열립니다.";
@@ -480,7 +505,7 @@
     input.disabled = true;
     sendBtn.disabled = true;
     input.placeholder = "이미 제출을 마친 과제입니다";
-    $("#composerNote").textContent = "이 참가자 코드로는 과제 2를 이미 마쳤습니다. 의견 패널에서 사후 설문으로 이동해 주세요.";
+    $("#composerNote").textContent = "이 참가자 코드로는 과제 2를 이미 마쳤습니다. 의견 패널의 안내에 따라 다음 단계로 이동해 주세요.";
   }
   // 새로고침 등으로 다시 들어온 경우, 서버에 저장된 초기 의견과 대화를 화면에 되살립니다.
   function restoreDiscussion(resume) {

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="color-scheme" content="light" />
+  <title>연구 관리자 · Study 1</title>
+  <style>
+<!-- @inline:styles.css -->
+  </style>
+</head>
+<body>
+  <section class="login" id="loginView">
+    <form class="login-card" id="loginForm" novalidate>
+      <div class="mark" aria-hidden="true">S1</div>
+      <h1>연구 관리자</h1>
+      <p>참가자 진행 현황, 대화 기록, 과제 배정을 관리합니다.</p>
+      <label for="adminPassword">관리자 비밀번호</label>
+      <input id="adminPassword" type="password" autocomplete="current-password" required />
+      <p class="form-error" id="loginError" role="alert" hidden></p>
+      <button class="btn primary" type="submit" id="loginSubmit">로그인</button>
+    </form>
+  </section>
+
+  <div class="app" id="appView" hidden>
+    <header class="topbar">
+      <div class="brand"><span class="mark small" aria-hidden="true">S1</span><strong>연구 관리자</strong></div>
+      <div class="top-actions">
+        <span class="muted" id="refreshedAt"></span>
+        <button class="btn" id="refreshBtn" type="button">새로고침</button>
+        <button class="btn ghost" id="logoutBtn" type="button">로그아웃</button>
+      </div>
+    </header>
+
+    <main class="main">
+      <section class="stats" id="stats" aria-label="진행 현황 요약"></section>
+
+      <section class="toolbar" aria-label="검색과 일괄 작업">
+        <div class="filters">
+          <label class="field"><span>코드 검색</span><input id="searchInput" inputmode="numeric" placeholder="예: 9000" /></label>
+          <label class="field"><span>전체 상태</span>
+            <select id="statusFilter">
+              <option value="">모두</option>
+              <option>시작 전</option>
+              <option>동의함 · 과제 시작 전</option>
+              <option>진행 중</option>
+              <option>모두 완료</option>
+              <option>철회</option>
+            </select>
+          </label>
+          <label class="field"><span>과제 배정</span>
+            <select id="planFilter"><option value="">모두</option></select>
+          </label>
+        </div>
+        <div class="bulk">
+          <div class="selection">
+            <button class="btn small" id="selectAll" type="button">전체 선택</button>
+            <button class="btn small" id="selectNone" type="button">전체 해제</button>
+            <span class="selected-count" id="selectedCount">0명 선택</span>
+          </div>
+          <div class="bulk-actions">
+            <label class="field inline"><span>선택한 참가자 배정</span><select id="bulkPlan"></select></label>
+            <button class="btn" id="applyPlan" type="button">배정 변경</button>
+            <button class="btn primary" id="exportBtn" type="button">엑셀 다운로드</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="table-wrap" aria-label="참가자 목록">
+        <table class="grid">
+          <thead>
+            <tr>
+              <th class="check"><input type="checkbox" id="headerCheck" aria-label="보이는 참가자 모두 선택" /></th>
+              <th>참가자 코드</th>
+              <th>과제 배정</th>
+              <th>전체 상태</th>
+              <th>과제 1 (사막 생존)</th>
+              <th>과제 2 (갈등 토론)</th>
+              <th>동의</th>
+              <th>최근 접속</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <p class="empty" id="emptyState" hidden></p>
+      </section>
+
+      <details class="create">
+        <summary>참가자 코드 만들기</summary>
+        <form class="create-form" id="createForm">
+          <label class="field inline"><span>개수</span><input id="createCount" type="number" min="1" max="500" value="10" /></label>
+          <label class="field inline"><span>과제 배정</span><select id="createPlan"></select></label>
+          <button class="btn" type="submit">코드 만들기</button>
+          <span class="muted" id="createResult"></span>
+        </form>
+      </details>
+    </main>
+  </div>
+
+  <aside class="drawer" id="drawer" hidden aria-label="참가자 상세 기록">
+    <div class="drawer-head">
+      <div><span class="muted">참가자 상세</span><h2 id="drawerTitle"></h2></div>
+      <button class="btn ghost" id="drawerClose" type="button" aria-label="상세 닫기">닫기</button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
+  <div class="scrim" id="scrim" hidden></div>
+  <div class="toast" id="toast" role="status"></div>
+
+  <script>
+<!-- @inline:app.js -->
+  </script>
+</body>
+</html>

@@ -1222,3 +1222,13 @@ body.task2-initial-mode #initialStage .panel-action {
   color: var(--muted);
   font-size: 13px;
 }
+.task2-preview-card .task2-code-help {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: right;
+}
+.task2-code-help a {
+  color: var(--brand-dark);
+  font-weight: 700;
+}

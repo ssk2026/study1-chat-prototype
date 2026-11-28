@@ -2,6 +2,7 @@ import { errorResponse, HttpError, json, readJson, requireString, requireTaskCod
 import { findSession, supabaseRequest } from "../lib/supabase.js";
 import { DESERT_ITEMS, isCompleteRanking } from "../lib/rankings.js";
 import { counterPosition, TASK2_CHOICES } from "../lib/task2.js";
+import { nextTask, taskPath } from "../lib/plan.js";
 
 const MINIMUM_DISCUSSION_TURNS = 10;
 
@@ -132,7 +133,17 @@ export async function POST(request) {
         });
       }
     }
-    return json({ saved: true, complete: Boolean(body.complete), ...(extra ?? {}) });
+    let next = {};
+    if (body.complete) {
+      // 배정된 순서에서 다음 과제(없으면 사후 설문)를 알려 줍니다.
+      const column = taskCode === "TASK_1_DESERT" ? "session_id" : "task2_session_id";
+      const codes = await supabaseRequest(`participant_codes?${column}=eq.${encodeURIComponent(sessionId)}&select=status,task2_status,task_plan&limit=1`);
+      if (codes?.[0]) {
+        const following = nextTask(codes[0]);
+        next = { nextTask: following, nextPath: following ? taskPath(following) : null, postSurveyUrl: process.env.POST_SURVEY_URL || "" };
+      }
+    }
+    return json({ saved: true, complete: Boolean(body.complete), ...(extra ?? {}), ...next });
   } catch (error) {
     return errorResponse(error);
   }

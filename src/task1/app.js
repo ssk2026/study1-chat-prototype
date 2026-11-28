@@ -544,7 +544,7 @@
     state.finalRanking = [...consensusRanking];
     showLoading("최종 결과를 저장하고 있습니다.");
     try {
-      await window.ResearchAPI.saveResult(state, {
+      const saved = await window.ResearchAPI.saveResult(state, {
         taskCode: "TASK_1_DESERT",
         conditionCode: state.condition,
         result: {
@@ -560,6 +560,10 @@
           complete: true,
         },
       });
+      if (saved && "nextTask" in saved) {
+        state.nextTask = saved.nextTask;
+        postSurveyUrl = saved.postSurveyUrl || postSurveyUrl;
+      }
     } catch (e) {
       $("#submitFinalRank").disabled = false;
       showToast(`최종 예측을 저장하지 못했습니다: ${e.message}`);
@@ -874,19 +878,61 @@
     event("tutorial_completed");
     showStageGate("initial");
   }
-  // 과제 1 완료 화면: 사후 설문 대신 과제 2로 안내합니다 (사후 설문은 과제 2 완료 후).
+  // 완료 화면: 배정된 순서에 다음 과제가 있으면 그 과제로, 모두 마쳤으면 사후 설문으로 안내합니다.
+  // state.nextTask 는 서버가 알려 준 다음 과제입니다 (undefined면 아직 모름 → 과제 2 안내를 기본으로 보여 줌).
   function configureSurvey() {
-    const link = $("#goTask2Link"),
-      notice = $("#surveyConfigNotice");
-    if (window.ResearchAPI.isSimulation()) {
-      link.href = "/task2?simulation=1&stage=intro";
-      notice.textContent = "시뮬레이션에서는 참가자 코드 없이 과제 2 미리보기로 이동합니다.";
+    const link = $("#nextStepLink"),
+      notice = $("#surveyConfigNotice"),
+      title = $("#completeTitle"),
+      lead = $("#completeLead"),
+      code = String(state.participantId || participantCode);
+    const allDone = state.nextTask === null;
+    link.removeAttribute("target");
+    link.classList.remove("disabled");
+    if (!allDone) {
+      title.textContent = "과제 1이 완료되었습니다";
+      lead.textContent = "이어서 과제 2를 진행해 주세요. 과제 2에서도 같은 참가자 코드를 사용합니다. 사후 설문은 모든 과제를 마친 뒤에 안내됩니다.";
+      link.textContent = "과제 2로 이동";
+      if (window.ResearchAPI.isSimulation()) {
+        link.href = "/task2?simulation=1&stage=intro";
+        notice.textContent = "시뮬레이션에서는 참가자 코드 없이 과제 2 미리보기로 이동합니다.";
+        return;
+      }
+      window.ResearchAPI.rememberParticipantCode(code);
+      link.href = "/task2";
+      notice.textContent = "참가자 코드가 과제 2 화면에 자동으로 입력됩니다.";
       return;
     }
-    const code = String(state.participantId || participantCode);
-    window.ResearchAPI.rememberParticipantCode(code);
-    link.href = "/task2";
-    notice.textContent = "참가자 코드가 과제 2 화면에 자동으로 입력됩니다.";
+    title.textContent = "모든 과제가 완료되었습니다";
+    lead.textContent = "아래 버튼을 눌러 사후 설문에 응답해 주세요. 연구에 관한 설명은 사후 설문 마지막에서 확인할 수 있습니다.";
+    link.textContent = "사후 설문으로 이동";
+    const href = window.ResearchAPI.isSimulation() ? "" : window.ResearchAPI.postSurveyHref(postSurveyUrl, code);
+    if (href) {
+      link.href = href;
+      link.target = "_blank";
+      link.rel = "noopener";
+      notice.textContent = "참가자 코드가 자동 입력된 사후 설문이 새 창에서 열립니다.";
+    } else {
+      link.href = "#";
+      link.classList.add("disabled");
+      notice.textContent = window.ResearchAPI.isSimulation() ? "시뮬레이션에서는 사후 설문으로 이동하지 않습니다." : "연구진이 사후 설문 주소를 아직 설정하지 않았습니다.";
+    }
+  }
+  // 과제 1이 지금 차례가 아닌 참가자: 과제 2로 보내거나, 모두 마쳤으면 완료 화면을 보여 줍니다.
+  function routeAwayFromTask1(data) {
+    if (data.nextTask === "TASK_2_CONFLICT") {
+      window.ResearchAPI.rememberParticipantCode(String(data.participantId || participantCode));
+      showLoading("배정된 과제 2로 이동합니다.");
+      location.href = data.nextPath || "/task2";
+      return;
+    }
+    state.nextTask = null;
+    configureSurvey();
+    $("#taskIntroLayer").hidden = true;
+    document.body.classList.add("ranking-mode");
+    setPhase("complete");
+    input.disabled = true;
+    sendBtn.disabled = true;
   }
   function renderRestoredMessages(saved) {
     messages.innerHTML = "";
@@ -911,6 +957,11 @@
     const resume = data.resume || {},
       saved = resume.ranking,
       session = resume.session || {};
+    if ("nextTask" in data) state.nextTask = data.nextTask;
+    if (!data.taskCompleted && !data.sessionId && data.nextTask !== undefined) {
+      routeAwayFromTask1(data);
+      return;
+    }
     if (data.taskCompleted || session.status === "complete") {
       configureSurvey();
       $("#taskIntroLayer").hidden = true;
@@ -1238,6 +1289,14 @@
     })
     .catch(() => {});
   if (window.ResearchAPI.isSimulation()) initializePreviewNavigation();
-  else $("#participantCode").focus();
+  else {
+    const remembered = window.ResearchAPI.recalledParticipantCode();
+    $("#participantCode").focus();
+    if (/^\d{8}$/.test(remembered)) {
+      // 과제 2에서 넘어온 경우: 같은 코드로 바로 이어서 시작합니다 (동의는 이미 기록됨).
+      $("#participantCode").value = remembered;
+      validateCode();
+    }
+  }
   if (window.ResearchAPI.isSimulation() && previewStage === "code") $("#participantCode").value = "90000001";
 })();

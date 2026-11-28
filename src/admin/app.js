@@ -1,0 +1,487 @@
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const PLAN_LABELS = { "1-2": "과제 1 → 과제 2", "2-1": "과제 2 → 과제 1", 1: "과제 1만", 2: "과제 2만" };
+  const TASK_NAMES = { TASK_1_DESERT: "과제 1 (사막 생존)", TASK_2_CONFLICT: "과제 2 (갈등 토론)" };
+  const CHOICE_LABELS = { man: "남자 A", woman: "여자 B", equal: "비슷함" };
+  const TOKEN_KEY = "study1.adminToken";
+  const STAT_ORDER = ["전체", "시작 전", "동의함 · 과제 시작 전", "진행 중", "모두 완료"];
+
+  const state = { participants: [], selected: new Set(), token: readToken() };
+
+  /* ---------- 공통 ---------- */
+  function readToken() {
+    try {
+      return sessionStorage.getItem(TOKEN_KEY) || "";
+    } catch {
+      return "";
+    }
+  }
+  function writeToken(token) {
+    state.token = token;
+    try {
+      if (token) sessionStorage.setItem(TOKEN_KEY, token);
+      else sessionStorage.removeItem(TOKEN_KEY);
+    } catch {}
+  }
+  const esc = (v) =>
+    String(v ?? "").replace(/[&<>'"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[c]);
+  const kstFormat = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+  const kst = (iso) => (iso ? kstFormat.format(new Date(iso)) : "");
+  const shortKst = (iso) => (iso ? kst(iso).slice(5, 16) : "-");
+  const minutes = (sec) => (sec == null ? "" : Math.round((sec / 60) * 10) / 10);
+  const duration = (sec) => (sec == null ? "" : `${Math.floor(sec / 60)}분 ${String(sec % 60).padStart(2, "0")}초`);
+  let toastTimer;
+  function toast(message) {
+    const el = $("#toast");
+    el.textContent = message;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+  }
+
+  async function api(action, payload = {}) {
+    const response = await fetch("/api/admin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}) },
+      body: JSON.stringify({ action, ...payload }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.status === 401 && action !== "login") {
+      showLogin(data.error || "다시 로그인해 주세요.");
+      throw new Error(data.error || "로그인이 필요합니다.");
+    }
+    if (!response.ok) throw new Error(data.error || `요청 실패 (${response.status})`);
+    return data;
+  }
+
+  /* ---------- 로그인 ---------- */
+  function showLogin(message = "") {
+    writeToken("");
+    $("#appView").hidden = true;
+    closeDrawer();
+    $("#loginView").hidden = false;
+    $("#loginError").textContent = message;
+    $("#loginError").hidden = !message;
+    $("#adminPassword").value = "";
+    $("#adminPassword").focus();
+  }
+  $("#loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const button = $("#loginSubmit");
+    button.disabled = true;
+    $("#loginError").hidden = true;
+    try {
+      const { token } = await api("login", { password: $("#adminPassword").value });
+      writeToken(token);
+      $("#loginView").hidden = true;
+      $("#appView").hidden = false;
+      await load();
+    } catch (error) {
+      $("#loginError").textContent = error.message;
+      $("#loginError").hidden = false;
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $("#logoutBtn").addEventListener("click", () => showLogin());
+
+  /* ---------- 목록 ---------- */
+  function fillPlanSelect(select, { withAll = false } = {}) {
+    select.innerHTML =
+      (withAll ? `<option value="">모두</option>` : "") +
+      Object.entries(PLAN_LABELS)
+        .map(([value, label]) => `<option value="${value}">${label}</option>`)
+        .join("");
+  }
+  fillPlanSelect($("#planFilter"), { withAll: true });
+  fillPlanSelect($("#bulkPlan"));
+  fillPlanSelect($("#createPlan"));
+
+  async function load() {
+    $("#refreshBtn").disabled = true;
+    try {
+      const data = await api("list");
+      state.participants = data.participants;
+      const known = new Set(state.participants.map((p) => p.code));
+      state.selected = new Set([...state.selected].filter((c) => known.has(c)));
+      $("#refreshedAt").textContent = `${shortKst(data.generatedAt)} 기준`;
+      render();
+    } catch (error) {
+      if (!$("#appView").hidden) toast(`목록을 불러오지 못했습니다: ${error.message}`);
+    } finally {
+      $("#refreshBtn").disabled = false;
+    }
+  }
+  $("#refreshBtn").addEventListener("click", load);
+
+  function visible() {
+    const query = $("#searchInput").value.trim();
+    const status = $("#statusFilter").value;
+    const plan = $("#planFilter").value;
+    return state.participants.filter(
+      (p) => (!query || p.code.includes(query)) && (!status || p.overall === status) && (!plan || p.plan === plan),
+    );
+  }
+
+  function pill(status) {
+    const kind =
+      { 완료: "done", "모두 완료": "done", "진행 중": "active", "시작 전": "waiting", "동의함 · 과제 시작 전": "waiting", 철회: "danger" }[status] || "none";
+    return `<span class="pill ${kind}">${esc(status)}</span>`;
+  }
+  function taskCell(task) {
+    if (!task.assigned) return pill("미배정");
+    const detail =
+      task.status === "완료"
+        ? `소요 ${duration(task.durationSec)}`
+        : task.status === "진행 중"
+          ? `${shortKst(task.startedAt)} 시작${task.stage ? ` · ${esc(task.stage)}` : ""}`
+          : `${task.order}번째 과제`;
+    return `<div class="task-cell">${pill(task.status)}<small>${detail}</small></div>`;
+  }
+
+  function renderStats() {
+    const counts = { 전체: state.participants.length };
+    for (const p of state.participants) counts[p.overall] = (counts[p.overall] || 0) + 1;
+    const current = $("#statusFilter").value || "전체";
+    $("#stats").innerHTML = STAT_ORDER.map(
+      (label) =>
+        `<button type="button" class="stat${current === label ? " active" : ""}" data-status="${label === "전체" ? "" : esc(label)}"><span>${esc(label)}</span><strong>${counts[label] || 0}</strong></button>`,
+    ).join("");
+  }
+  $("#stats").addEventListener("click", (e) => {
+    const button = e.target.closest(".stat");
+    if (!button) return;
+    $("#statusFilter").value = button.dataset.status;
+    render();
+  });
+
+  function render() {
+    renderStats();
+    const rows = visible();
+    $("#rows").innerHTML = rows
+      .map((p) => {
+        const checked = state.selected.has(p.code);
+        const planCell = p.planLocked
+          ? `<span class="lock">${esc(p.planLabel)} <small title="과제를 시작한 참가자는 배정을 바꿀 수 없습니다">시작 후 고정</small></span>`
+          : `<select data-plan-code="${esc(p.code)}" aria-label="${esc(p.code)} 과제 배정">${Object.entries(PLAN_LABELS)
+              .map(([v, l]) => `<option value="${v}"${v === p.plan ? " selected" : ""}>${l}</option>`)
+              .join("")}</select>`;
+        return `<tr class="${checked ? "selected" : ""}">
+          <td class="check"><input type="checkbox" data-code="${esc(p.code)}" ${checked ? "checked" : ""} aria-label="${esc(p.code)} 선택" /></td>
+          <td class="code">${esc(p.code)}</td>
+          <td>${planCell}</td>
+          <td>${pill(p.overall)}</td>
+          <td>${taskCell(p.task1)}</td>
+          <td>${taskCell(p.task2)}</td>
+          <td class="time">${p.consentedAt ? shortKst(p.consentedAt) : "-"}</td>
+          <td class="time">${shortKst(p.lastSeenAt)}</td>
+          <td><button class="btn small" type="button" data-detail="${esc(p.code)}">상세</button></td>
+        </tr>`;
+      })
+      .join("");
+    const empty = $("#emptyState");
+    empty.hidden = rows.length > 0;
+    empty.textContent = state.participants.length ? "조건에 맞는 참가자가 없습니다." : "등록된 참가자 코드가 없습니다. 아래에서 코드를 만들 수 있습니다.";
+    const visibleCodes = rows.map((p) => p.code);
+    const header = $("#headerCheck");
+    const selectedVisible = visibleCodes.filter((c) => state.selected.has(c)).length;
+    header.checked = visibleCodes.length > 0 && selectedVisible === visibleCodes.length;
+    header.indeterminate = selectedVisible > 0 && selectedVisible < visibleCodes.length;
+    $("#selectedCount").textContent = `${state.selected.size}명 선택`;
+    $("#exportBtn").textContent = `엑셀 다운로드 (${state.selected.size}명)`;
+    $("#exportBtn").disabled = state.selected.size === 0;
+    $("#applyPlan").disabled = state.selected.size === 0;
+  }
+  ["#searchInput", "#statusFilter", "#planFilter"].forEach((id) => $(id).addEventListener("input", render));
+
+  /* ---------- 선택 ---------- */
+  $("#rows").addEventListener("change", async (e) => {
+    const box = e.target.closest("input[data-code]");
+    if (box) {
+      if (box.checked) state.selected.add(box.dataset.code);
+      else state.selected.delete(box.dataset.code);
+      render();
+      return;
+    }
+    const planSelect = e.target.closest("select[data-plan-code]");
+    if (planSelect) await changePlan([planSelect.dataset.planCode], planSelect.value);
+  });
+  $("#headerCheck").addEventListener("change", (e) => {
+    for (const p of visible()) e.target.checked ? state.selected.add(p.code) : state.selected.delete(p.code);
+    render();
+  });
+  $("#selectAll").addEventListener("click", () => {
+    for (const p of visible()) state.selected.add(p.code);
+    render();
+  });
+  $("#selectNone").addEventListener("click", () => {
+    state.selected.clear();
+    render();
+  });
+
+  /* ---------- 과제 배정 ---------- */
+  async function changePlan(codes, plan) {
+    try {
+      const result = await api("setPlan", { codes, plan });
+      const parts = [`${result.updated.length}명을 '${PLAN_LABELS[plan]}'(으)로 바꿨습니다.`];
+      if (result.locked.length) parts.push(`이미 과제를 시작한 ${result.locked.length}명은 바꾸지 않았습니다.`);
+      toast(parts.join(" "));
+    } catch (error) {
+      toast(`배정을 바꾸지 못했습니다: ${error.message}`);
+    }
+    await load();
+  }
+  $("#applyPlan").addEventListener("click", () => changePlan([...state.selected], $("#bulkPlan").value));
+
+  /* ---------- 코드 만들기 ---------- */
+  $("#createForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const count = Number($("#createCount").value);
+    try {
+      const { codes } = await api("createCodes", { count, plan: $("#createPlan").value });
+      $("#createResult").textContent = `${codes.length}개 만들었습니다: ${codes.slice(0, 5).join(", ")}${codes.length > 5 ? " 외" : ""}`;
+      codes.forEach((c) => state.selected.add(c));
+      await load();
+    } catch (error) {
+      $("#createResult").textContent = `만들지 못했습니다: ${error.message}`;
+    }
+  });
+
+  /* ---------- 상세 ---------- */
+  function closeDrawer() {
+    $("#drawer").hidden = true;
+    $("#scrim").hidden = true;
+  }
+  $("#drawerClose").addEventListener("click", closeDrawer);
+  $("#scrim").addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("#drawer").hidden) closeDrawer();
+  });
+  $("#rows").addEventListener("click", async (e) => {
+    const button = e.target.closest("[data-detail]");
+    if (!button) return;
+    const code = button.dataset.detail;
+    $("#drawerTitle").textContent = code;
+    $("#drawerBody").innerHTML = `<p class="muted">불러오는 중…</p>`;
+    $("#drawer").hidden = false;
+    $("#scrim").hidden = false;
+    $("#drawerClose").focus();
+    try {
+      const { record } = await api("detail", { code });
+      $("#drawerBody").innerHTML = detailHTML(record);
+    } catch (error) {
+      $("#drawerBody").innerHTML = `<p class="form-error">${esc(error.message)}</p>`;
+    }
+  });
+
+  function kv(pairs) {
+    return `<dl class="kv">${pairs.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v === "" || v == null ? "-" : esc(v)}</dd>`).join("")}</dl>`;
+  }
+  function chatHTML(messages) {
+    if (!messages.length) return `<p class="muted">대화 기록이 없습니다.</p>`;
+    return `<div class="chat">${messages
+      .map(
+        (m) =>
+          `<div class="bubble ${m.role === "user" ? "user" : "assistant"}"><small>${m.role === "user" ? "참가자" : "AI"} · ${esc(kst(m.created_at))}</small>${esc(m.content)}</div>`,
+      )
+      .join("")}</div>`;
+  }
+  function rankingRows(ranking) {
+    if (!ranking) return [];
+    const items = ranking.initial_ranking || ranking.final_ranking || ranking.ai_ranking || [];
+    const pos = (list, item) => (Array.isArray(list) && list.includes(item) ? list.indexOf(item) + 1 : "");
+    return items.map((item) => ({
+      item,
+      initial: pos(ranking.initial_ranking, item),
+      ai: pos(ranking.ai_ranking, item),
+      final: pos(ranking.final_ranking, item),
+      reason: ranking.initial_rationales?.[item] ?? "",
+    }));
+  }
+  function detailHTML(record) {
+    const s = record.summary;
+    const t1 = record.task1,
+      t2 = record.task2;
+    const rows = rankingRows(t1.ranking).sort((a, b) => (a.initial || 99) - (b.initial || 99));
+    const op = t2.opinion;
+    return `
+      <section class="section"><h3>진행 현황</h3>${kv([
+        ["과제 배정", s.planLabel],
+        ["전체 상태", s.overall],
+        ["동의 시각", kst(s.consentedAt)],
+        ["과제 1", `${s.task1.status}${s.task1.startedAt ? ` · 시작 ${kst(s.task1.startedAt)}` : ""}${s.task1.completedAt ? ` · 완료 ${kst(s.task1.completedAt)} (${duration(s.task1.durationSec)})` : ""}`],
+        ["과제 2", `${s.task2.status}${s.task2.startedAt ? ` · 시작 ${kst(s.task2.startedAt)}` : ""}${s.task2.completedAt ? ` · 완료 ${kst(s.task2.completedAt)} (${duration(s.task2.durationSec)})` : ""}`],
+      ])}</section>
+      <section class="section"><h3>과제 1 · 순위</h3>${
+        rows.length
+          ? `<table class="mini-table"><thead><tr><th>물품</th><th>초기</th><th>AI</th><th>최종</th><th>초기 근거</th></tr></thead><tbody>${rows
+              .map((r) => `<tr><td>${esc(r.item)}</td><td class="num">${r.initial}</td><td class="num">${r.ai}</td><td class="num">${r.final}</td><td>${esc(r.reason)}</td></tr>`)
+              .join("")}</tbody></table>`
+          : `<p class="muted">저장된 순위가 없습니다.</p>`
+      }</section>
+      <section class="section"><h3>과제 1 · 대화 (${t1.messages.length}개)</h3>${chatHTML(t1.messages)}</section>
+      <section class="section"><h3>과제 2 · 선택</h3>${kv([
+        ["초기 선택", CHOICE_LABELS[op?.initial_choice] ?? ""],
+        ["AI 입장", CHOICE_LABELS[op?.ai_position] ?? ""],
+        ["최종 선택", CHOICE_LABELS[op?.final_choice] ?? ""],
+        ["입장 변경", op?.changed == null ? "" : op.changed ? "예" : "아니오"],
+        ["최종 판단 이유", op?.final_reason ?? ""],
+        ["해결 방안", op?.final_solution ?? ""],
+      ])}</section>
+      <section class="section"><h3>과제 2 · 대화 (${t2.messages.length}개)</h3>${chatHTML(t2.messages)}</section>`;
+  }
+
+  /* ---------- 엑셀 ---------- */
+  let xlsxLoading;
+  function loadXLSX() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    xlsxLoading ??= new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "/dist/vendor/xlsx.mini.min.js";
+      script.onload = () => resolve(window.XLSX);
+      script.onerror = () => {
+        xlsxLoading = null;
+        reject(new Error("엑셀 기능을 불러오지 못했습니다."));
+      };
+      document.head.appendChild(script);
+    });
+    return xlsxLoading;
+  }
+
+  function buildWorkbook(XLSX, records) {
+    const summary = records.map(({ summary: s, task1, task2 }) => {
+      const r = task1.ranking || {},
+        o = task2.opinion || {};
+      const turns = (messages) => messages.filter((m) => m.role === "user").length;
+      return {
+        참가자코드: s.code,
+        과제배정: s.planLabel,
+        전체상태: s.overall,
+        동의시각: kst(s.consentedAt),
+        과제1_순서: s.task1.order ?? "",
+        과제1_상태: s.task1.status,
+        과제1_시작: kst(s.task1.startedAt),
+        과제1_완료: kst(s.task1.completedAt),
+        과제1_소요분: minutes(s.task1.durationSec),
+        과제1_참가자발화수: turns(task1.messages),
+        과제1_초기순위: (r.initial_ranking || []).join(" > "),
+        과제1_AI순위: (r.ai_ranking || []).join(" > "),
+        과제1_최종순위: (r.final_ranking || []).join(" > "),
+        과제2_순서: s.task2.order ?? "",
+        과제2_상태: s.task2.status,
+        과제2_시작: kst(s.task2.startedAt),
+        과제2_완료: kst(s.task2.completedAt),
+        과제2_소요분: minutes(s.task2.durationSec),
+        과제2_참가자발화수: turns(task2.messages),
+        과제2_초기선택: CHOICE_LABELS[o.initial_choice] ?? "",
+        과제2_AI입장: CHOICE_LABELS[o.ai_position] ?? "",
+        과제2_최종선택: CHOICE_LABELS[o.final_choice] ?? "",
+        과제2_입장변경: o.changed == null ? "" : o.changed ? "예" : "아니오",
+        과제2_최종이유: o.final_reason ?? "",
+        과제2_해결방안: o.final_solution ?? "",
+      };
+    });
+    const ranking = records.flatMap(({ summary: s, task1 }) =>
+      rankingRows(task1.ranking).map((row) => ({
+        참가자코드: s.code,
+        물품: row.item,
+        초기순위: row.initial,
+        AI순위: row.ai,
+        최종순위: row.final,
+        초기근거: row.reason,
+      })),
+    );
+    const chats = records.flatMap(({ summary: s, task1, task2 }) =>
+      [...task1.messages, ...task2.messages].map((m) => ({
+        참가자코드: s.code,
+        과제: TASK_NAMES[m.task] ?? m.task,
+        턴: m.turn_index ?? "",
+        화자: m.role === "user" ? "참가자" : "AI",
+        내용: m.content,
+        글자수: (m.content || "").length,
+        시각: kst(m.created_at),
+        응답지연ms: m.role === "assistant" ? (m.latency_ms ?? "") : "",
+        모델: m.model ?? "",
+      })),
+    );
+    const events = records.flatMap(({ summary: s, task1, task2 }) =>
+      [
+        ...task1.events.map((e) => ({ ...e, task: "TASK_1_DESERT" })),
+        ...task2.events.map((e) => ({ ...e, task: "TASK_2_CONFLICT" })),
+      ].map((e) => ({
+        참가자코드: s.code,
+        과제: TASK_NAMES[e.task],
+        이벤트: e.event_type,
+        내용: JSON.stringify(e.payload ?? {}),
+        서버시각: kst(e.created_at),
+        브라우저시각: kst(e.client_occurred_at),
+      })),
+    );
+    const sessions = records.flatMap(({ summary: s, task1, task2 }) =>
+      [task1.session, task2.session].filter(Boolean).map((x) => ({
+        참가자코드: s.code,
+        과제: TASK_NAMES[x.task_code],
+        세션ID: x.id,
+        상태: { complete: "완료", active: "진행 중" }[x.status] ?? x.status,
+        현재단계: x.current_stage ?? "",
+        연구버전: x.study_version ?? "",
+        프롬프트버전: x.prompt_version ?? "",
+        모델: x.model_config?.model ?? "",
+        최근접속: kst(x.last_seen_at),
+      })),
+    );
+    const book = XLSX.utils.book_new();
+    const add = (rows, name, widths) => {
+      const sheet = XLSX.utils.json_to_sheet(rows.length ? rows : [{ 안내: "해당 기록이 없습니다." }]);
+      if (widths) sheet["!cols"] = widths.map((wch) => ({ wch }));
+      XLSX.utils.book_append_sheet(book, sheet, name);
+    };
+    add(summary, "참가자 요약", [12, 16, 14, 20, 8, 10, 20, 20, 10, 12, 40, 40, 40, 8, 10, 20, 20, 10, 12, 10, 10, 10, 8, 50, 50]);
+    add(ranking, "과제1 순위", [12, 14, 8, 8, 8, 60]);
+    add(chats, "대화", [12, 18, 6, 8, 80, 8, 20, 10, 16]);
+    add(events, "이벤트", [12, 18, 28, 60, 20, 20]);
+    add(sessions, "세션", [12, 18, 38, 10, 16, 12, 16, 16, 20]);
+    return book;
+  }
+
+  $("#exportBtn").addEventListener("click", async () => {
+    const codes = [...state.selected].sort();
+    if (!codes.length) return;
+    const button = $("#exportBtn");
+    button.disabled = true;
+    button.textContent = "엑셀 만드는 중…";
+    try {
+      const [XLSX, data] = await Promise.all([loadXLSX(), api("export", { codes })]);
+      const stamp = kst(data.exportedAt).replace(/[-: ]/g, "").slice(0, 12);
+      const bytes = XLSX.write(buildWorkbook(XLSX, data.records), { type: "array", bookType: "xlsx", compression: true });
+      const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `study1_participants_${codes.length}_${stamp}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+      toast(`${data.records.length}명의 기록을 내려받았습니다.`);
+    } catch (error) {
+      toast(`엑셀을 만들지 못했습니다: ${error.message}`);
+    } finally {
+      render();
+    }
+  });
+
+  /* ---------- 시작 ---------- */
+  if (state.token) {
+    $("#loginView").hidden = true;
+    $("#appView").hidden = false;
+    load();
+  } else showLogin();
+})();

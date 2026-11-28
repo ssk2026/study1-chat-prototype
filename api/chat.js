@@ -1,7 +1,10 @@
 import { errorResponse, HttpError, json, readJson, requireString, requireTaskCode } from "../lib/http.js";
 import { createModelResponse } from "../lib/openai.js";
-import { buildInstructions, sanitizeHistory } from "../lib/prompts.js";
+import { loadHistory } from "../lib/history.js";
+import { buildInstructions } from "../lib/prompts.js";
 import { isCompleteRanking } from "../lib/rankings.js";
+import { task1GreetingText } from "../lib/task1.js";
+import { counterPosition, task2OpeningText } from "../lib/task2.js";
 import { findMessage, findSession, saveMessage, supabaseRequest } from "../lib/supabase.js";
 
 async function enforceMessageLimit(sessionId) {
@@ -35,22 +38,31 @@ export async function POST(request) {
     });
     await enforceMessageLimit(sessionId);
 
-    const history = sanitizeHistory(body.history);
-    const turnIndex = Number.isInteger(body.turnIndex) ? body.turnIndex : history.filter((x) => x.role === "user").length + 1;
-    let context = body.context && typeof body.context === "object" ? body.context : {};
+    // 모델에 넘기는 맥락과 대화 기록은 DB에 저장된 값으로 만듭니다. 브라우저가 보낸 history와 초기값은 쓰지 않습니다.
+    const clientContext = body.context && typeof body.context === "object" ? body.context : {};
+    let context;
+    let opening;
     if (taskCode === "TASK_1_DESERT") {
       const rankings = await supabaseRequest(`task1_rankings?session_id=eq.${encodeURIComponent(sessionId)}&select=initial_ranking,initial_rationales,ai_ranking,current_ranking,discussion_turns&limit=1`);
       const saved = rankings?.[0];
       if (!isCompleteRanking(saved?.initial_ranking) || !isCompleteRanking(saved?.ai_ranking)) throw new HttpError(409, "저장된 초기 순위를 찾을 수 없습니다.");
-      if (context.currentDraftRanking != null && !isCompleteRanking(context.currentDraftRanking)) throw new HttpError(400, "현재 최종 순위 형식이 올바르지 않습니다.");
+      if (clientContext.currentDraftRanking != null && !isCompleteRanking(clientContext.currentDraftRanking)) throw new HttpError(400, "현재 최종 순위 형식이 올바르지 않습니다.");
       context = {
-        ...context,
         participantRanking: saved.initial_ranking,
         participantReasons: saved.initial_rationales ?? {},
         aiRanking: saved.ai_ranking,
-        currentDraftRanking: context.currentDraftRanking ?? saved.current_ranking ?? saved.initial_ranking,
+        currentDraftRanking: clientContext.currentDraftRanking ?? saved.current_ranking ?? saved.initial_ranking,
       };
+      opening = task1GreetingText(saved.initial_ranking, saved.ai_ranking);
+    } else {
+      const opinions = await supabaseRequest(`task2_opinions?session_id=eq.${encodeURIComponent(sessionId)}&select=initial_choice&limit=1`);
+      const initialChoice = opinions?.[0]?.initial_choice;
+      if (initialChoice !== "man" && initialChoice !== "woman") throw new HttpError(409, "저장된 초기 의견을 찾을 수 없습니다.");
+      context = { initialChoice, aiPosition: counterPosition(initialChoice) };
+      opening = task2OpeningText(initialChoice).join("\n");
     }
+    const history = await loadHistory(sessionId, { currentClientMessageId: clientMessageId, opening });
+    const turnIndex = Number.isInteger(body.turnIndex) ? body.turnIndex : history.filter((x) => x.role === "user").length + 1;
 
     await saveMessage({
       session_id: sessionId,

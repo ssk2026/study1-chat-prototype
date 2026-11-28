@@ -1,6 +1,8 @@
-import { errorResponse, json, readJson, requireString, requireTaskCode } from "../lib/http.js";
+import { errorResponse, HttpError, json, readJson, requireString, requireTaskCode } from "../lib/http.js";
 import { supabaseRequest } from "../lib/supabase.js";
 
+// 같은 clientSessionId로 다시 호출되면 기존 세션을 그대로 돌려줍니다.
+// 이미 끝난 세션을 다시 active로 바꾸지 않습니다.
 export async function POST(request) {
   try {
     const body = await readJson(request);
@@ -8,9 +10,18 @@ export async function POST(request) {
     const participantId = requireString(body.participantId, "participantId", { max: 80 });
     const taskCode = requireTaskCode(body.taskCode);
     const conditionCode = requireString(body.conditionCode, "conditionCode", { max: 120 });
+
+    const existing = await supabaseRequest(`sessions?client_session_id=eq.${encodeURIComponent(clientSessionId)}&select=id,task_code,status&limit=1`);
+    if (existing?.length) {
+      const session = existing[0];
+      if (session.task_code !== taskCode) throw new HttpError(409, "세션의 과제 코드가 일치하지 않습니다.");
+      if (session.status !== "active") throw new HttpError(409, "이미 종료된 연구 세션입니다.");
+      return json({ sessionId: session.id, clientSessionId, taskCode });
+    }
+
     const rows = await supabaseRequest("sessions?on_conflict=client_session_id", {
       method: "POST",
-      prefer: "resolution=merge-duplicates,return=representation",
+      prefer: "resolution=ignore-duplicates,return=representation",
       body: {
         client_session_id: clientSessionId,
         participant_id: participantId,
@@ -21,9 +32,9 @@ export async function POST(request) {
         metadata: body.metadata && typeof body.metadata === "object" ? body.metadata : {},
       },
     });
-    return json({ sessionId: rows?.[0]?.id, clientSessionId, taskCode }, 201);
+    if (!rows?.[0]?.id) throw new HttpError(409, "세션을 만드는 중 충돌이 발생했습니다. 다시 시도해 주세요.");
+    return json({ sessionId: rows[0].id, clientSessionId, taskCode }, 201);
   } catch (error) {
     return errorResponse(error);
   }
 }
-

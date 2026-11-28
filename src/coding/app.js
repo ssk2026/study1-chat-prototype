@@ -1,0 +1,679 @@
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const CODER_TOKEN = "study1.coderToken";
+  const ADMIN_TOKEN = "study1.adminToken";
+  const TASK_NAMES = { TASK_1_DESERT: "과제 1 · 사막 생존", TASK_2_CONFLICT: "과제 2 · 갈등 토론" };
+  const SPEAKERS = { participant: "참가자", ai: "AI" };
+
+  const state = {
+    token: "",
+    role: null, // "coder" | "admin"
+    coder: null,
+    labels: [],
+    participants: [],
+    current: null, // { code, messages, codings, completedAt }
+    armed: null, // 레이블 id
+    focusCoding: null,
+    rangeEdit: null, // 근거 범위를 다시 지정할 코딩 id
+  };
+
+  /* ---------------- 공통 ---------------- */
+  const store = {
+    get(key) {
+      try {
+        return sessionStorage.getItem(key) || "";
+      } catch {
+        return "";
+      }
+    },
+    set(key, value) {
+      try {
+        value ? sessionStorage.setItem(key, value) : sessionStorage.removeItem(key);
+      } catch {}
+    },
+  };
+  const esc = (v) =>
+    String(v ?? "").replace(/[&<>'"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[c]);
+  const kstFormat = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const shortKst = (iso) => (iso ? kstFormat.format(new Date(iso)).slice(5, 16) : ""); // 예: 11-28 16:04
+  const pct = (v) => (v == null ? "-" : `${Math.round(v * 1000) / 10}%`);
+  const num = (v) => (v == null ? "-" : v.toFixed(3));
+  let toastTimer;
+  function toast(message) {
+    const el = $("#toast");
+    el.textContent = message;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 2800);
+  }
+  const labelById = (id) => state.labels.find((l) => l.id === id) ?? { id, name: id, color: "#888888", hotkey: null };
+  const activeLabels = () => state.labels.filter((l) => l.active);
+
+  async function api(action, payload = {}) {
+    const response = await fetch("/api/coder", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}) },
+      body: JSON.stringify({ action, ...payload }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.status === 401 && action !== "login") {
+      logout(data.error || "다시 들어와 주세요.");
+      throw new Error(data.error || "다시 들어와 주세요.");
+    }
+    if (!response.ok) throw new Error(data.error || `요청 실패 (${response.status})`);
+    return data;
+  }
+
+  /* ---------------- 로그인 ---------------- */
+  function logout(message = "") {
+    store.set(CODER_TOKEN, "");
+    state.token = "";
+    state.role = null;
+    $("#appView").hidden = true;
+    $("#loginView").hidden = false;
+    $("#loginError").textContent = message;
+    $("#loginError").hidden = !message;
+    $("#coderIdInput").focus();
+  }
+  $("#logoutBtn").addEventListener("click", () => {
+    if (state.role === "admin") location.href = "/admin";
+    else logout();
+  });
+  $("#coderIdInput").addEventListener("input", (e) => (e.target.value = e.target.value.replace(/\D/g, "")));
+  $("#loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("#loginSubmit").disabled = true;
+    $("#loginError").hidden = true;
+    try {
+      const data = await api("login", { coderId: $("#coderIdInput").value.trim() });
+      store.set(CODER_TOKEN, data.token);
+      start("coder", data.token, data.coder);
+    } catch (error) {
+      $("#loginError").textContent = error.message;
+      $("#loginError").hidden = false;
+    } finally {
+      $("#loginSubmit").disabled = false;
+    }
+  });
+
+  async function start(role, token, coder = null) {
+    state.role = role;
+    state.token = token;
+    state.coder = coder;
+    $("#loginView").hidden = true;
+    $("#appView").hidden = false;
+    $("#whoAmI").textContent = role === "admin" ? "관리자 보기 (코딩 불가)" : `코더 ${coder?.id ?? ""}${coder?.name ? ` · ${coder.name}` : ""}`;
+    $("#logoutBtn").textContent = role === "admin" ? "관리자 페이지로" : "나가기";
+    $$('.tabs a[data-view="code"], .tabs a[data-view="review"]').forEach((a) => (a.hidden = role === "admin"));
+    try {
+      state.labels = (await api("labels")).labels;
+    } catch (error) {
+      toast(error.message);
+    }
+    route();
+  }
+
+  /* ---------------- 화면 전환 ---------------- */
+  function route() {
+    let view = (location.hash || "").slice(1) || (state.role === "admin" ? "compare" : "code");
+    if (state.role === "admin" && (view === "code" || view === "review")) view = "compare";
+    if (!["code", "review", "codebook", "compare"].includes(view)) view = "code";
+    $$(".view").forEach((v) => (v.hidden = v.id !== `view-${view}`));
+    $$(".tabs a").forEach((a) => a.classList.toggle("active", a.dataset.view === view));
+    if (view === "code") loadParticipants();
+    if (view === "review") loadReview();
+    if (view === "codebook") renderCodebook();
+    if (view === "compare") loadSummary();
+  }
+  addEventListener("hashchange", () => state.role && route());
+
+  /* ---------------- 코딩: 참가자 목록 ---------------- */
+  async function loadParticipants() {
+    try {
+      state.participants = (await api("participants")).participants;
+      renderParticipants();
+      renderPalette();
+    } catch (error) {
+      toast(`참가자 목록을 불러오지 못했습니다: ${error.message}`);
+    }
+  }
+  function participantStatus(p) {
+    if (p.myCompleted) return p.completedCount >= 2 ? `<span class="pill ready">비교 가능</span>` : `<span class="pill done">완료</span>`;
+    return p.myCodings ? `<span class="pill active">진행 중 · ${p.myCodings}</span>` : `<span class="pill none">미착수</span>`;
+  }
+  function renderParticipants() {
+    const q = $("#participantSearch").value.trim();
+    const list = state.participants.filter((p) => !q || p.code.includes(q));
+    $("#participantList").innerHTML = list.length
+      ? list
+          .map(
+            (p) =>
+              `<li><button type="button" data-code="${esc(p.code)}" class="${state.current?.code === p.code ? "current" : ""}"><span class="pcode">${esc(p.code)}</span>${participantStatus(p)}<small>대화 ${p.exchanges.task1 + p.exchanges.task2}턴</small></button></li>`,
+          )
+          .join("")
+      : `<li class="muted small" style="padding:10px">코딩할 대화가 있는 참가자가 없습니다.</li>`;
+  }
+  $("#participantSearch").addEventListener("input", renderParticipants);
+  $("#participantList").addEventListener("click", (e) => {
+    const button = e.target.closest("button[data-code]");
+    if (button) openConversation(button.dataset.code);
+  });
+
+  /* ---------------- 코딩: 대화 ---------------- */
+  async function openConversation(code, { focus } = {}) {
+    try {
+      const data = await api("conversation", { code });
+      state.labels = data.labels;
+      state.current = { code: data.code, messages: data.messages, codings: data.codings, completedAt: data.completedAt };
+      state.rangeEdit = null;
+      state.focusCoding = focus ?? null;
+      $("#conversationEmpty").hidden = true;
+      $("#conversationBody").hidden = false;
+      $("#convCode").textContent = data.code;
+      renderConversation();
+      renderParticipants();
+      if (focus) document.querySelector(`mark[data-ids~="${focus}"]`)?.scrollIntoView({ block: "center" });
+    } catch (error) {
+      toast(`대화를 불러오지 못했습니다: ${error.message}`);
+    }
+  }
+
+  // 코딩 범위 경계마다 잘라, 겹치는 코딩을 모두 표시합니다.
+  function highlighted(message, codings) {
+    const text = message.content;
+    const mine = codings.filter((c) => c.message_id === message.id);
+    const cuts = new Set([0, text.length]);
+    mine.forEach((c) => (cuts.add(c.start_offset), cuts.add(c.end_offset)));
+    const points = [...cuts].filter((n) => n >= 0 && n <= text.length).sort((a, b) => a - b);
+    let html = "";
+    for (let i = 0; i < points.length - 1; i += 1) {
+      const [from, to] = [points[i], points[i + 1]];
+      const piece = esc(text.slice(from, to));
+      const covering = mine.filter((c) => c.start_offset <= from && c.end_offset >= to);
+      if (!covering.length) {
+        html += piece;
+        continue;
+      }
+      const top = covering[covering.length - 1];
+      const names = covering.map((c) => labelById(c.label_id).name).join(", ");
+      const focused = covering.some((c) => c.id === state.focusCoding);
+      html += `<mark data-ids="${covering.map((c) => c.id).join(" ")}" class="${covering.length > 1 ? "multi" : ""}${focused ? " focus" : ""}" style="--label-color:${labelById(top.label_id).color}" title="${esc(names)}">${piece}</mark>`;
+    }
+    return html;
+  }
+
+  function renderConversation() {
+    const cur = state.current;
+    const locked = Boolean(cur.completedAt);
+    $("#conversationBody").classList.toggle("locked", locked);
+    $("#lockedNote").hidden = !locked;
+    let lastTask = null;
+    $("#messages").innerHTML = cur.messages
+      .map((m) => {
+        const divider = m.task_code !== lastTask ? `<div class="task-divider">${esc(TASK_NAMES[m.task_code] ?? m.task_code)}</div>` : "";
+        lastTask = m.task_code;
+        const who = m.role === "user" ? "참가자" : "AI";
+        return `${divider}<article class="msg ${m.role === "user" ? "user" : "assistant"}"><span class="msg-meta">${who}${m.turn_index ? ` · ${m.turn_index}턴` : ""}</span><div class="msg-text" data-mid="${m.id}">${highlighted(m, cur.codings)}</div></article>`;
+      })
+      .join("");
+    renderScores();
+    renderCodingList();
+    const button = $("#completeBtn");
+    button.disabled = false;
+    button.textContent = locked ? "완료 취소 (다시 수정하기)" : "이 참가자 코딩 완료";
+    button.classList.toggle("primary", !locked);
+    $("#completeHint").textContent = locked
+      ? `${shortKst(cur.completedAt)}에 완료했습니다. 다른 코더도 완료하면 '일치율 비교'에서 볼 수 있습니다.`
+      : "완료하면 다른 코더도 완료했을 때 일치율을 비교할 수 있습니다. 완료 후에는 취소하기 전까지 수정할 수 없습니다.";
+  }
+
+  function renderPalette() {
+    $("#palette").innerHTML = activeLabels()
+      .filter((l) => l.hotkey)
+      .sort((a, b) => a.hotkey - b.hotkey)
+      .map(
+        (l) =>
+          `<button type="button" class="label-btn${state.armed === l.id ? " armed" : ""}" data-label="${esc(l.id)}" style="--label-color:${l.color}" title="${esc(l.description)}"><kbd>${l.hotkey}</kbd><span>${esc(l.name)}</span></button>`,
+      )
+      .join("");
+    const armed = state.armed && labelById(state.armed);
+    $("#armedNote").textContent = state.rangeEdit
+      ? "근거 범위 다시 지정: 같은 메시지에서 새 범위를 드래그하세요. (Esc 취소)"
+      : armed
+        ? `'${armed.name}' 선택됨: 문장을 드래그하면 바로 기록됩니다.`
+        : "";
+    document.body.classList.toggle("armed", Boolean(armed));
+    if (armed) document.body.style.setProperty("--armed-color", armed.color);
+  }
+  $("#palette").addEventListener("click", (e) => {
+    const button = e.target.closest("[data-label]");
+    if (button) armOrApply(button.dataset.label, { toggle: true });
+  });
+
+  function renderScores() {
+    const counts = { participant: {}, ai: {} };
+    for (const c of state.current.codings) counts[c.speaker][c.label_id] = (counts[c.speaker][c.label_id] ?? 0) + 1;
+    const used = new Set(state.current.codings.map((c) => c.label_id));
+    const rows = state.labels.filter((l) => l.active || used.has(l.id));
+    $("#scoreTable").innerHTML =
+      `<thead><tr><th>레이블</th><th>참가자</th><th>AI</th></tr></thead><tbody>` +
+      rows
+        .map(
+          (l) =>
+            `<tr><td><span class="dot" style="--label-color:${l.color}"></span>${esc(l.name)}</td><td class="num">${counts.participant[l.id] ?? 0}</td><td class="num">${counts.ai[l.id] ?? 0}</td></tr>`,
+        )
+        .join("") +
+      `</tbody>`;
+  }
+
+  function labelOptions(selected) {
+    return state.labels
+      .filter((l) => l.active || l.id === selected)
+      .map((l) => `<option value="${esc(l.id)}"${l.id === selected ? " selected" : ""}>${l.hotkey ? `${l.hotkey}. ` : ""}${esc(l.name)}</option>`)
+      .join("");
+  }
+  function renderCodingList() {
+    const cur = state.current;
+    const locked = Boolean(cur.completedAt);
+    const order = new Map(cur.messages.map((m, i) => [m.id, i]));
+    const list = [...cur.codings].sort((a, b) => order.get(a.message_id) - order.get(b.message_id) || a.start_offset - b.start_offset);
+    $("#myCodingCount").textContent = `${list.length}개`;
+    $("#codingList").innerHTML = list.length
+      ? list
+          .map((c) => {
+            const l = labelById(c.label_id);
+            return `<li class="coding-item${state.focusCoding === c.id ? " focus" : ""}" data-id="${c.id}" style="--label-color:${l.color}">
+              <div class="row"><select data-relabel="${c.id}" ${locked ? "disabled" : ""} aria-label="레이블 바꾸기">${labelOptions(c.label_id)}</select><span class="muted small">${SPEAKERS[c.speaker]}</span></div>
+              <q>${esc(c.quote)}</q>
+              <div class="actions">
+                <button class="btn small" type="button" data-show="${c.id}">대화에서 보기</button>
+                <button class="btn small" type="button" data-range="${c.id}" ${locked ? "disabled" : ""}>범위 다시 지정</button>
+                <button class="btn small danger" type="button" data-delete="${c.id}" ${locked ? "disabled" : ""}>삭제</button>
+              </div>
+            </li>`;
+          })
+          .join("")
+      : `<li class="muted small">아직 코딩이 없습니다.</li>`;
+  }
+
+  async function refreshCurrent(focus) {
+    await openConversation(state.current.code, { focus });
+    loadParticipantsQuiet();
+  }
+  async function loadParticipantsQuiet() {
+    try {
+      state.participants = (await api("participants")).participants;
+      renderParticipants();
+    } catch {}
+  }
+
+  $("#codingList").addEventListener("change", async (e) => {
+    const select = e.target.closest("select[data-relabel]");
+    if (!select) return;
+    try {
+      await api("updateCoding", { id: Number(select.dataset.relabel), labelId: select.value });
+      toast(`레이블을 '${labelById(select.value).name}'(으)로 바꿨습니다.`);
+      await refreshCurrent(Number(select.dataset.relabel));
+    } catch (error) {
+      toast(error.message);
+    }
+  });
+  $("#codingList").addEventListener("click", async (e) => {
+    const show = e.target.closest("[data-show]");
+    const range = e.target.closest("[data-range]");
+    const del = e.target.closest("[data-delete]");
+    if (show) {
+      state.focusCoding = Number(show.dataset.show);
+      renderConversation();
+      document.querySelector(`mark[data-ids~="${state.focusCoding}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+    if (range) {
+      state.rangeEdit = Number(range.dataset.range);
+      state.focusCoding = state.rangeEdit;
+      state.armed = null;
+      renderConversation();
+      renderPalette();
+      document.querySelector(`mark[data-ids~="${state.rangeEdit}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+    if (del) {
+      if (del.dataset.confirm !== "1") {
+        del.dataset.confirm = "1";
+        del.textContent = "한 번 더 누르면 삭제";
+        setTimeout(() => {
+          del.dataset.confirm = "";
+          del.textContent = "삭제";
+        }, 3000);
+        return;
+      }
+      try {
+        await api("deleteCoding", { id: Number(del.dataset.delete) });
+        toast("삭제했습니다.");
+        await refreshCurrent();
+      } catch (error) {
+        toast(error.message);
+      }
+    }
+  });
+
+  // 지금 드래그한 범위: 메시지 하나 안에서만 유효
+  function currentSelection() {
+    const sel = getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+    const range = sel.getRangeAt(0);
+    const startBox = (range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement)?.closest(".msg-text");
+    const endBox = (range.endContainer.nodeType === 1 ? range.endContainer : range.endContainer.parentElement)?.closest(".msg-text");
+    if (!startBox || startBox !== endBox) return startBox || endBox ? { error: "한 메시지 안에서만 드래그해 주세요." } : null;
+    const offsetOf = (node, offset) => {
+      const r = document.createRange();
+      r.setStart(startBox, 0);
+      r.setEnd(node, offset);
+      return r.toString().length;
+    };
+    let start = offsetOf(range.startContainer, range.startOffset);
+    let end = offsetOf(range.endContainer, range.endOffset);
+    const text = startBox.textContent;
+    while (start < end && /\s/.test(text[start])) start += 1; // 앞뒤 공백은 빼고 기록
+    while (end > start && /\s/.test(text[end - 1])) end -= 1;
+    if (end <= start) return null;
+    return { messageId: Number(startBox.dataset.mid), start, end };
+  }
+
+  async function applyLabel(labelId, selection) {
+    if (state.current?.completedAt) return toast("코딩 완료 상태입니다. 수정하려면 '완료 취소'를 누르세요.");
+    try {
+      const { coding } = await api("addCoding", { code: state.current.code, messageId: selection.messageId, labelId, start: selection.start, end: selection.end });
+      getSelection().removeAllRanges();
+      toast(`${SPEAKERS[coding.speaker]} · ${labelById(labelId).name} +1`);
+      await refreshCurrent(coding.id);
+    } catch (error) {
+      toast(error.message);
+    }
+  }
+  async function applyRange(selection) {
+    const coding = state.current.codings.find((c) => c.id === state.rangeEdit);
+    if (!coding || coding.message_id !== selection.messageId) return toast("원래 코딩과 같은 메시지 안에서 드래그해 주세요.");
+    try {
+      await api("updateCoding", { id: coding.id, start: selection.start, end: selection.end });
+      getSelection().removeAllRanges();
+      state.rangeEdit = null;
+      toast("근거 범위를 바꿨습니다.");
+      renderPalette();
+      await refreshCurrent(coding.id);
+    } catch (error) {
+      toast(error.message);
+    }
+  }
+
+  // 숫자 키는 항상 그 레이블을 선택 상태로 둡니다 (같은 키를 다시 눌러도 유지). 해제는 Esc 또는 레이블 버튼 다시 클릭.
+  function armOrApply(labelId, { toggle = false } = {}) {
+    if (!state.current) return toast("먼저 참가자를 고르세요.");
+    const selection = currentSelection();
+    if (selection?.error) return toast(selection.error);
+    if (selection && !state.rangeEdit) return applyLabel(labelId, selection);
+    state.armed = toggle && state.armed === labelId ? null : labelId;
+    state.rangeEdit = null;
+    renderPalette();
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if ($("#view-code").hidden || state.role !== "coder") return;
+    if (e.target.closest("input, textarea, select") || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "Escape") {
+      state.armed = null;
+      state.rangeEdit = null;
+      renderPalette();
+      return;
+    }
+    const key = Number(e.key);
+    if (!Number.isInteger(key) || key < 1 || key > 9) return;
+    const label = activeLabels().find((l) => l.hotkey === key);
+    if (!label) return;
+    e.preventDefault();
+    armOrApply(label.id);
+  });
+
+  $("#messages").addEventListener("mouseup", () => {
+    setTimeout(() => {
+      const selection = currentSelection();
+      if (!selection) return;
+      if (selection.error) return toast(selection.error);
+      if (state.rangeEdit) return applyRange(selection);
+      if (state.armed) applyLabel(state.armed, selection);
+    }, 0);
+  });
+  $("#messages").addEventListener("click", (e) => {
+    const mark = e.target.closest("mark[data-ids]");
+    if (!mark || !getSelection().isCollapsed) return;
+    state.focusCoding = Number(mark.dataset.ids.split(" ").pop());
+    renderCodingList();
+    $(`.coding-item[data-id="${state.focusCoding}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  });
+
+  $("#completeBtn").addEventListener("click", async () => {
+    const cur = state.current;
+    if (!cur) return;
+    const completed = !cur.completedAt;
+    try {
+      await api("setComplete", { code: cur.code, completed });
+      toast(completed ? `${cur.code} 코딩을 완료했습니다.` : `${cur.code} 완료를 취소했습니다. 다시 수정할 수 있습니다.`);
+      await refreshCurrent();
+    } catch (error) {
+      toast(error.message);
+    }
+  });
+
+  /* ---------------- 내 코딩 검토 ---------------- */
+  let reviewRows = [];
+  let completedCodes = new Set();
+  async function loadReview() {
+    try {
+      const [{ codings, labels }, { participants }] = await Promise.all([api("myCodings"), api("participants")]);
+      state.labels = labels;
+      reviewRows = codings;
+      completedCodes = new Set(participants.filter((p) => p.myCompleted).map((p) => p.code));
+      const codes = [...new Set(codings.map((c) => c.participant_code))].sort();
+      const keep = $("#reviewCode").value;
+      $("#reviewCode").innerHTML = `<option value="">모두</option>` + codes.map((c) => `<option${c === keep ? " selected" : ""}>${esc(c)}</option>`).join("");
+      const keepLabel = $("#reviewLabel").value;
+      $("#reviewLabel").innerHTML = `<option value="">모두</option>` + state.labels.map((l) => `<option value="${esc(l.id)}"${l.id === keepLabel ? " selected" : ""}>${esc(l.name)}</option>`).join("");
+      renderReview();
+    } catch (error) {
+      toast(`내 코딩을 불러오지 못했습니다: ${error.message}`);
+    }
+  }
+  function renderReview() {
+    const code = $("#reviewCode").value,
+      speaker = $("#reviewSpeaker").value,
+      label = $("#reviewLabel").value;
+    const rows = reviewRows.filter((c) => (!code || c.participant_code === code) && (!speaker || c.speaker === speaker) && (!label || c.label_id === label));
+    $("#reviewRows").innerHTML = rows.length
+      ? rows
+          .map((c) => {
+            const locked = completedCodes.has(c.participant_code);
+            return `<tr>
+              <td>${esc(c.participant_code)}${locked ? ` <span class="pill done">완료</span>` : ""}</td>
+              <td>${esc(TASK_NAMES[c.task_code] ?? "")}</td>
+              <td>${SPEAKERS[c.speaker]}</td>
+              <td><select data-relabel="${c.id}" ${locked ? "disabled" : ""}>${labelOptions(c.label_id)}</select></td>
+              <td class="quote">${esc(c.quote)}</td>
+              <td><input data-memo="${c.id}" value="${esc(c.memo)}" placeholder="메모" ${locked ? "disabled" : ""} /></td>
+              <td><button class="btn small" type="button" data-open="${esc(c.participant_code)}" data-id="${c.id}">대화에서 보기</button></td>
+            </tr>`;
+          })
+          .join("")
+      : `<tr><td colspan="7" class="muted">조건에 맞는 코딩이 없습니다.</td></tr>`;
+  }
+  ["#reviewCode", "#reviewSpeaker", "#reviewLabel"].forEach((id) => $(id).addEventListener("change", renderReview));
+  $("#reviewRows").addEventListener("change", async (e) => {
+    const relabel = e.target.closest("select[data-relabel]");
+    const memo = e.target.closest("input[data-memo]");
+    try {
+      if (relabel) await api("updateCoding", { id: Number(relabel.dataset.relabel), labelId: relabel.value });
+      if (memo) await api("updateCoding", { id: Number(memo.dataset.memo), memo: memo.value });
+      toast("저장했습니다.");
+      await loadReview();
+    } catch (error) {
+      toast(error.message);
+      await loadReview();
+    }
+  });
+  $("#reviewRows").addEventListener("click", (e) => {
+    const open = e.target.closest("[data-open]");
+    if (!open) return;
+    location.hash = "#code";
+    setTimeout(() => openConversation(open.dataset.open, { focus: Number(open.dataset.id) }), 0);
+  });
+
+  /* ---------------- 코딩 기준표 ---------------- */
+  function labelCard(l) {
+    const key = l.id ? esc(l.id) : "new";
+    return `<form class="label-card" data-card="${key}" style="--label-color:${l.color || "#147c64"}">
+      <div class="two">
+        <label class="field"><span>이름</span><input name="name" value="${esc(l.name)}" maxlength="40" required /></label>
+        <label class="field"><span>단축키</span><select name="hotkey"><option value="">없음</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<option${l.hotkey === n ? " selected" : ""}>${n}</option>`).join("")}</select></label>
+        <label class="field"><span>색</span><input name="color" type="color" value="${esc(l.color || "#147c64")}" /></label>
+      </div>
+      <label class="field"><span>정의 (판단 기준)</span><textarea name="description" maxlength="2000">${esc(l.description)}</textarea></label>
+      <label class="field"><span>예시</span><textarea name="examples" maxlength="2000">${esc(l.examples)}</textarea></label>
+      <div class="foot">
+        <label><input type="checkbox" name="active" ${l.active !== false ? "checked" : ""} /> 사용 중</label>
+        <span class="muted small">${l.updated_by ? `${shortKst(l.updated_at)} · ${esc(l.updated_by.replace("coder:", "코더 "))} 수정` : ""}</span>
+        <button class="btn primary small" type="submit">저장</button>
+      </div>
+    </form>`;
+  }
+  function renderCodebook(extraNew = false) {
+    $("#codebook").innerHTML = state.labels.map(labelCard).join("") + (extraNew ? labelCard({ name: "", color: "#6b7280", active: true }) : "");
+  }
+  $("#addLabel").addEventListener("click", () => {
+    renderCodebook(true);
+    $('[data-card="new"] input[name="name"]')?.focus();
+  });
+  $("#codebook").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const form = e.target.closest("form[data-card]");
+    const data = new FormData(form);
+    const label = {
+      id: form.dataset.card === "new" ? undefined : form.dataset.card,
+      name: data.get("name"),
+      hotkey: data.get("hotkey") ? Number(data.get("hotkey")) : null,
+      color: data.get("color"),
+      description: data.get("description"),
+      examples: data.get("examples"),
+      active: data.get("active") === "on",
+    };
+    try {
+      const result = await api("saveLabel", { label });
+      state.labels = result.labels;
+      renderCodebook();
+      toast(`'${label.name}' 레이블을 저장했습니다.`);
+    } catch (error) {
+      toast(error.message);
+    }
+  });
+
+  /* ---------------- 일치율 비교 ---------------- */
+  async function loadSummary() {
+    try {
+      const [{ results }, { participants }] = await Promise.all([api("summary"), api("participants")]);
+      $("#summaryRows").innerHTML = results.length
+        ? results
+            .map(
+              (r) =>
+                `<tr><td><strong>${esc(r.code)}</strong></td><td>${esc(r.coderA)} · ${esc(r.coderB)}</td><td class="num">${pct(r.agreement)}</td><td class="num">${num(r.kappa)}</td><td class="num">${pct(r.positiveAgreement)}</td><td class="num">${r.agreedMessages}</td><td class="num">${r.disagreedMessages}</td><td><button class="btn small" type="button" data-compare="${esc(r.code)}">자세히</button></td></tr>`,
+            )
+            .join("")
+        : `<tr><td colspan="8" class="muted">아직 두 코더가 모두 완료한 참가자가 없습니다.</td></tr>`;
+      const waiting = state.role === "coder" ? participants.filter((p) => p.myCompleted && p.completedCount < 2).map((p) => p.code) : [];
+      $("#waitingNote").textContent = waiting.length ? `내가 완료했지만 다른 코더가 아직 완료하지 않은 참가자: ${waiting.join(", ")}` : "";
+    } catch (error) {
+      toast(`일치율을 불러오지 못했습니다: ${error.message}`);
+    }
+  }
+  $("#summaryRows").addEventListener("click", (e) => {
+    const button = e.target.closest("[data-compare]");
+    if (button) showCompare(button.dataset.compare);
+  });
+
+  function scoreCompare(pair, labels) {
+    const used = labels.filter((l) => l.id in pair.scores.coderA.participant);
+    return `<table class="grid"><thead><tr><th>레이블</th><th>참가자 · 코더 ${esc(pair.coderA)}</th><th>참가자 · 코더 ${esc(pair.coderB)}</th><th>AI · 코더 ${esc(pair.coderA)}</th><th>AI · 코더 ${esc(pair.coderB)}</th><th>일치 메시지</th><th>${esc(pair.coderA)}만</th><th>${esc(pair.coderB)}만</th><th>kappa</th></tr></thead><tbody>${used
+      .map((l) => {
+        const per = pair.perLabel.find((x) => x.labelId === l.id) ?? {};
+        const a = pair.scores.coderA, b = pair.scores.coderB;
+        return `<tr><td><span class="dot" style="--label-color:${l.color}"></span>${esc(l.name)}</td><td class="num">${a.participant[l.id]}</td><td class="num">${b.participant[l.id]}</td><td class="num">${a.ai[l.id]}</td><td class="num">${b.ai[l.id]}</td><td class="num">${per.both ?? 0}</td><td class="num">${per.aOnly ?? 0}</td><td class="num">${per.bOnly ?? 0}</td><td class="num">${num(per.kappa)}</td></tr>`;
+      })
+      .join("")}</tbody></table>`;
+  }
+  function tagList(items) {
+    if (!items.length) return `<span class="muted">레이블 없음</span>`;
+    return items
+      .map((x) => {
+        const l = labelById(x.labelId);
+        return `<span class="tag" style="--label-color:${l.color}"><strong style="display:inline;color:inherit">${esc(l.name)}</strong> · ${x.quotes.map((q) => `“${esc(q)}”`).join(" / ")}</span>`;
+      })
+      .join("");
+  }
+  async function showCompare(code) {
+    const box = $("#compareDetail");
+    box.innerHTML = `<p class="muted">불러오는 중…</p>`;
+    try {
+      const data = await api("compare", { code });
+      if (!data.ready) {
+        box.innerHTML = `<p class="muted">${esc(data.message)}</p>`;
+        return;
+      }
+      state.labels = data.labels;
+      box.innerHTML = data.pairs
+        .map(
+          (pair) => `<div class="compare-detail">
+          <h2>${esc(code)} · 코더 ${esc(pair.coderA)} vs 코더 ${esc(pair.coderB)}</h2>
+          <div class="stat-row">
+            <div class="stat"><span>전체 일치율 (메시지×레이블 ${pair.units.cells}칸)</span><strong>${pct(pair.overall.agreement)}</strong></div>
+            <div class="stat"><span>Cohen's kappa</span><strong>${num(pair.overall.kappa)}</strong></div>
+            <div class="stat"><span>코딩한 칸만의 일치율</span><strong>${pct(pair.overall.positiveAgreement)}</strong></div>
+            <div class="stat"><span>코딩된 메시지 일치 / 불일치</span><strong>${pair.codedMessages.agreed} / ${pair.codedMessages.disagreed}</strong></div>
+          </div>
+          ${scoreCompare(pair, data.labels)}
+          <h2>불일치 메시지 (${pair.disagreements.length})</h2>
+          ${
+            pair.disagreements.length
+              ? pair.disagreements
+                  .map(
+                    (d) => `<div class="diff">
+                <div class="muted small">${esc(TASK_NAMES[d.taskCode] ?? "")} · ${d.role === "user" ? "참가자" : "AI"} 발화</div>
+                <div class="text">${esc(d.content)}</div>
+                <div class="cols"><div class="col"><strong>코더 ${esc(pair.coderA)}</strong>${tagList(d.coderA)}</div><div class="col"><strong>코더 ${esc(pair.coderB)}</strong>${tagList(d.coderB)}</div></div>
+              </div>`,
+                  )
+                  .join("")
+              : `<p class="muted">불일치한 메시지가 없습니다.</p>`
+          }
+        </div>`,
+        )
+        .join("");
+      box.scrollIntoView({ block: "start", behavior: "smooth" });
+    } catch (error) {
+      box.innerHTML = `<p class="form-error">${esc(error.message)}</p>`;
+    }
+  }
+
+  /* ---------------- 시작 ---------------- */
+  const coderToken = store.get(CODER_TOKEN);
+  const adminToken = store.get(ADMIN_TOKEN);
+  if (coderToken) {
+    state.token = coderToken;
+    api("participants")
+      .then(() => {
+        let coderId = "";
+        try {
+          coderId = JSON.parse(atob(coderToken.split(".")[0].replace(/-/g, "+").replace(/_/g, "/"))).coderId;
+        } catch {}
+        start("coder", coderToken, { id: coderId });
+      })
+      .catch(() => {});
+  } else if (adminToken && /admin/.test(location.search)) {
+    start("admin", adminToken);
+  } else logout();
+})();

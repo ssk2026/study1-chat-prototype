@@ -271,6 +271,49 @@
   }
   $("#applyPlan").addEventListener("click", () => changePlan([...state.selected], $("#bulkPlan").value));
 
+  /* ---------- 코더 관리 ---------- */
+  function renderCoders(coders) {
+    $("#coderRows").innerHTML = coders.length
+      ? coders
+          .map(
+            (c) =>
+              `<tr><td class="code">${esc(c.id)}</td><td>${esc(c.name ?? "")}</td><td>${c.active ? pill("완료").replace("완료", "사용 중") : pill("미배정").replace("미배정", "사용 중지")}</td><td class="time">${shortKst(c.created_at)}</td><td><button class="btn small" type="button" data-coder="${esc(c.id)}" data-name="${esc(c.name ?? "")}" data-active="${c.active ? "0" : "1"}">${c.active ? "사용 중지" : "다시 사용"}</button></td></tr>`,
+          )
+          .join("")
+      : `<tr><td colspan="5" class="muted">등록된 코더가 없습니다.</td></tr>`;
+  }
+  async function loadCoders() {
+    try {
+      renderCoders((await api("coders")).coders);
+    } catch (error) {
+      toast(`코더 목록을 불러오지 못했습니다: ${error.message}`);
+    }
+  }
+  $("#coderPanel").addEventListener("toggle", (e) => e.target.open && loadCoders());
+  $("#coderId").addEventListener("input", (e) => (e.target.value = e.target.value.replace(/\D/g, "")));
+  $("#coderForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const { coders } = await api("saveCoder", { coder: { id: $("#coderId").value.trim(), name: $("#coderName").value.trim(), active: true } });
+      renderCoders(coders);
+      toast(`코더 ${$("#coderId").value}을(를) 등록했습니다.`);
+      $("#coderId").value = "";
+      $("#coderName").value = "";
+    } catch (error) {
+      toast(`등록하지 못했습니다: ${error.message}`);
+    }
+  });
+  $("#coderRows").addEventListener("click", async (e) => {
+    const button = e.target.closest("[data-coder]");
+    if (!button) return;
+    try {
+      const { coders } = await api("saveCoder", { coder: { id: button.dataset.coder, name: button.dataset.name, active: button.dataset.active === "1" } });
+      renderCoders(coders);
+    } catch (error) {
+      toast(error.message);
+    }
+  });
+
   /* ---------- 코드 만들기 ---------- */
   $("#createForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -578,7 +621,24 @@
     try {
       const [XLSX, data] = await Promise.all([loadXLSX(), api("export", { codes })]);
       const stamp = kst(data.exportedAt).replace(/[-: ]/g, "").slice(0, 12);
-      const bytes = XLSX.write(buildWorkbook(XLSX, data.records), { type: "array", bookType: "xlsx", compression: true });
+      const book = buildWorkbook(XLSX, data.records);
+      const codingRows = (data.codings || []).map((c) => ({
+        참가자코드: c.participant_code,
+        코더: c.coder_id,
+        과제: TASK_NAMES[c.task_code] ?? c.task_code,
+        화자: c.speaker === "participant" ? "참가자" : "AI",
+        레이블: c.label_id,
+        근거: c.quote,
+        메시지ID: c.message_id,
+        시작위치: c.start_offset,
+        끝위치: c.end_offset,
+        메모: c.memo ?? "",
+        기록시각: kst(c.created_at),
+      }));
+      const codingSheet = XLSX.utils.json_to_sheet(codingRows.length ? codingRows : [{ 안내: "해당 기록이 없습니다." }]);
+      codingSheet["!cols"] = [12, 8, 18, 8, 12, 60, 10, 8, 8, 30, 20].map((wch) => ({ wch }));
+      XLSX.utils.book_append_sheet(book, codingSheet, "코딩");
+      const bytes = XLSX.write(book, { type: "array", bookType: "xlsx", compression: true });
       const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
       const link = document.createElement("a");
       link.href = URL.createObjectURL(blob);

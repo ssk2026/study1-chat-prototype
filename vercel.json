@@ -8,6 +8,10 @@
   },
   "rewrites": [
     {
+      "source": "/api/health",
+      "destination": "/api/public-config?check=health"
+    },
+    {
       "source": "/",
       "destination": "/dist/index.html"
     },
@@ -22,6 +26,10 @@
     {
       "source": "/admin",
       "destination": "/dist/admin.html"
+    },
+    {
+      "source": "/coding",
+      "destination": "/dist/coding.html"
     }
   ],
   "headers": [
@@ -39,7 +47,7 @@
       ]
     },
     {
-      "source": "/(admin|dist/admin.html)",
+      "source": "/(admin|dist/admin.html|coding|dist/coding.html)",
       "headers": [
         {
           "key": "Cache-Control",

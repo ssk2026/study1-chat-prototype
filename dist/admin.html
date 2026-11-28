@@ -692,6 +692,20 @@ summary:focus-visible {
         <div class="table-wrap inner"><table class="grid compact"><thead><tr><th>시각</th><th>참가자 코드</th><th>구분</th><th>과제</th><th>위치</th><th>상태</th><th>내용</th></tr></thead><tbody id="errorRows"></tbody></table></div>
       </details>
 
+      <details class="panel-block" id="coderPanel">
+        <summary>대화 코딩 · 코더 관리</summary>
+        <p class="muted small">코더는 <a href="/coding" target="_blank" rel="noopener">/coding</a> 페이지에서 등록된 코더 번호로 들어와 대화를 코딩합니다. 코더 번호를 아는 사람은 그 코더로 들어올 수 있으니, 추측하기 어려운 번호를 쓰고 코더에게 따로 전해 주세요.</p>
+        <div class="error-tools">
+          <form class="create-form" id="coderForm">
+            <label class="field inline"><span>코더 번호</span><input id="coderId" inputmode="numeric" maxlength="12" placeholder="숫자 2~12자리" /></label>
+            <label class="field inline"><span>이름(선택)</span><input id="coderName" maxlength="40" /></label>
+            <button class="btn" type="submit">코더 등록</button>
+          </form>
+          <a class="btn primary" href="/coding?admin#compare" id="openCompare">코딩 일치율 비교 보기</a>
+        </div>
+        <div class="table-wrap inner"><table class="grid compact"><thead><tr><th>코더 번호</th><th>이름</th><th>상태</th><th>등록</th><th></th></tr></thead><tbody id="coderRows"></tbody></table></div>
+      </details>
+
       <details class="panel-block create">
         <summary>참가자 코드 만들기</summary>
         <form class="create-form" id="createForm">
@@ -987,6 +1001,49 @@ summary:focus-visible {
     await load();
   }
   $("#applyPlan").addEventListener("click", () => changePlan([...state.selected], $("#bulkPlan").value));
+
+  /* ---------- 코더 관리 ---------- */
+  function renderCoders(coders) {
+    $("#coderRows").innerHTML = coders.length
+      ? coders
+          .map(
+            (c) =>
+              `<tr><td class="code">${esc(c.id)}</td><td>${esc(c.name ?? "")}</td><td>${c.active ? pill("완료").replace("완료", "사용 중") : pill("미배정").replace("미배정", "사용 중지")}</td><td class="time">${shortKst(c.created_at)}</td><td><button class="btn small" type="button" data-coder="${esc(c.id)}" data-name="${esc(c.name ?? "")}" data-active="${c.active ? "0" : "1"}">${c.active ? "사용 중지" : "다시 사용"}</button></td></tr>`,
+          )
+          .join("")
+      : `<tr><td colspan="5" class="muted">등록된 코더가 없습니다.</td></tr>`;
+  }
+  async function loadCoders() {
+    try {
+      renderCoders((await api("coders")).coders);
+    } catch (error) {
+      toast(`코더 목록을 불러오지 못했습니다: ${error.message}`);
+    }
+  }
+  $("#coderPanel").addEventListener("toggle", (e) => e.target.open && loadCoders());
+  $("#coderId").addEventListener("input", (e) => (e.target.value = e.target.value.replace(/\D/g, "")));
+  $("#coderForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const { coders } = await api("saveCoder", { coder: { id: $("#coderId").value.trim(), name: $("#coderName").value.trim(), active: true } });
+      renderCoders(coders);
+      toast(`코더 ${$("#coderId").value}을(를) 등록했습니다.`);
+      $("#coderId").value = "";
+      $("#coderName").value = "";
+    } catch (error) {
+      toast(`등록하지 못했습니다: ${error.message}`);
+    }
+  });
+  $("#coderRows").addEventListener("click", async (e) => {
+    const button = e.target.closest("[data-coder]");
+    if (!button) return;
+    try {
+      const { coders } = await api("saveCoder", { coder: { id: button.dataset.coder, name: button.dataset.name, active: button.dataset.active === "1" } });
+      renderCoders(coders);
+    } catch (error) {
+      toast(error.message);
+    }
+  });
 
   /* ---------- 코드 만들기 ---------- */
   $("#createForm").addEventListener("submit", async (e) => {
@@ -1295,7 +1352,24 @@ summary:focus-visible {
     try {
       const [XLSX, data] = await Promise.all([loadXLSX(), api("export", { codes })]);
       const stamp = kst(data.exportedAt).replace(/[-: ]/g, "").slice(0, 12);
-      const bytes = XLSX.write(buildWorkbook(XLSX, data.records), { type: "array", bookType: "xlsx", compression: true });
+      const book = buildWorkbook(XLSX, data.records);
+      const codingRows = (data.codings || []).map((c) => ({
+        참가자코드: c.participant_code,
+        코더: c.coder_id,
+        과제: TASK_NAMES[c.task_code] ?? c.task_code,
+        화자: c.speaker === "participant" ? "참가자" : "AI",
+        레이블: c.label_id,
+        근거: c.quote,
+        메시지ID: c.message_id,
+        시작위치: c.start_offset,
+        끝위치: c.end_offset,
+        메모: c.memo ?? "",
+        기록시각: kst(c.created_at),
+      }));
+      const codingSheet = XLSX.utils.json_to_sheet(codingRows.length ? codingRows : [{ 안내: "해당 기록이 없습니다." }]);
+      codingSheet["!cols"] = [12, 8, 18, 8, 12, 60, 10, 8, 8, 30, 20].map((wch) => ({ wch }));
+      XLSX.utils.book_append_sheet(book, codingSheet, "코딩");
+      const bytes = XLSX.write(book, { type: "array", bookType: "xlsx", compression: true });
       const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
       const link = document.createElement("a");
       link.href = URL.createObjectURL(blob);

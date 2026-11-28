@@ -1,0 +1,183 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { call, createBackend } from "./helpers/fake-backend.js";
+import { POST as adminPOST } from "../api/admin.js";
+import { POST as coderPOST } from "../api/coder.js";
+import { cohenKappa, compareCoders } from "../lib/agreement.js";
+
+const S1 = "aaaaaaaa-0000-4000-8000-000000000001";
+const S2 = "aaaaaaaa-0000-4000-8000-000000000002";
+const SX = "aaaaaaaa-0000-4000-8000-000000000009";
+const LABELS = [
+  { id: "dominant", hotkey: 1, name: "지배적 발언", description: "", examples: "", color: "#c2410c", active: true, sort_order: 1 },
+  { id: "yielding", hotkey: 2, name: "양보 발언", description: "", examples: "", color: "#2563eb", active: true, sort_order: 2 },
+  { id: "hostile", hotkey: 3, name: "적대적 발언", description: "", examples: "", color: "#b91c1c", active: true, sort_order: 3 },
+  { id: "friendly", hotkey: 4, name: "친화적 발언", description: "", examples: "", color: "#15803d", active: true, sort_order: 4 },
+];
+const msg = (id, session, role, content, cid, at) => ({ id, session_id: session, role, content, client_message_id: role === "assistant" ? `${cid}:assistant` : cid, created_at: at });
+function seed(extra = {}) {
+  return {
+    coders: [{ id: "101", name: "코더1", active: true }, { id: "202", name: "코더2", active: true }, { id: "303", name: "퇴직", active: false }],
+    coding_labels: structuredClone(LABELS),
+    participant_codes: [
+      { code: "90000001", session_id: S1, task2_session_id: S2 },
+      { code: "90000002", session_id: SX, task2_session_id: null },
+    ],
+    sessions: [{ id: S1 }, { id: S2 }, { id: SX }],
+    messages: [
+      msg(1, S1, "user", "제 말이 맞으니까 손전등을 1위로 하세요.", "u1", "2026-11-20T00:00:01Z"),
+      msg(2, S1, "assistant", "좋은 생각이에요. 그래도 거울도 중요해요.", "u1", "2026-11-20T00:00:02Z"),
+      msg(3, S1, "user", "알겠어요, 거울을 올릴게요.", "u2", "2026-11-20T00:00:03Z"),
+      msg(4, S1, "assistant", "고마워요!", "u2", "2026-11-20T00:00:04Z"),
+      msg(5, S1, "user", "응답 실패한 메시지", "u3", "2026-11-20T00:00:05Z"),
+      msg(6, S2, "user", "반려견은 두고 가요.", "v1", "2026-11-21T00:00:01Z"),
+      msg(7, S2, "assistant", "그건 너무 이기적인 생각 아닌가요?", "v1", "2026-11-21T00:00:02Z"),
+      msg(9, SX, "user", "다른 참가자 메시지", "x1", "2026-11-22T00:00:01Z"),
+      msg(10, SX, "assistant", "다른 참가자 응답", "x1", "2026-11-22T00:00:02Z"),
+    ],
+    ...extra,
+  };
+}
+function withBackend(seedData, fn) {
+  return async () => {
+    const backend = createBackend(seedData);
+    const restore = backend.install();
+    try { await fn(backend); } finally { restore(); }
+  };
+}
+async function loginCoder(id) {
+  const res = await call(coderPOST, { action: "login", coderId: id });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  return { Authorization: `Bearer ${res.body.token}` };
+}
+async function loginAdmin() {
+  const res = await call(adminPOST, { action: "login", password: "test-admin-password" });
+  return { Authorization: `Bearer ${res.body.token}` };
+}
+const code = (h, messageId, labelId, start, end) => call(coderPOST, { action: "addCoding", code: "90000001", messageId, labelId, start, end }, h);
+
+/* ---------------- 일치율 계산 ---------------- */
+test("agreement: Cohen's kappa 계산", () => {
+  assert.equal(cohenKappa({ both: 0, aOnly: 0, bOnly: 0, neither: 10 }), 1);
+  // 교과서 예: po=0.7, pe=0.5 → kappa=0.4
+  assert.equal(Math.round(cohenKappa({ both: 20, aOnly: 5, bOnly: 10, neither: 15 }) * 1000) / 1000, 0.4);
+});
+
+test("agreement: 같은 메시지에 같은 레이블이면 드래그 범위가 달라도 일치, 다르면 불일치 목록에 근거와 함께 나온다", () => {
+  const messages = [{ id: 1, role: "user", content: "aaa" }, { id: 2, role: "assistant", content: "bbb" }, { id: 3, role: "user", content: "ccc" }];
+  const A = [{ message_id: 1, label_id: "dominant", speaker: "participant", quote: "aa" }, { message_id: 2, label_id: "friendly", speaker: "ai", quote: "bbb" }];
+  const B = [{ message_id: 1, label_id: "dominant", speaker: "participant", quote: "a" }, { message_id: 2, label_id: "hostile", speaker: "ai", quote: "bb" }];
+  const r = compareCoders(messages, LABELS, A, B);
+  assert.equal(r.units.cells, 12);
+  assert.deepEqual([r.overall.both, r.overall.aOnly, r.overall.bOnly, r.overall.neither], [1, 1, 1, 9]);
+  assert.equal(r.overall.agreement, 0.833);
+  assert.equal(r.overall.positiveAgreement, 0.333);
+  assert.deepEqual(r.codedMessages, { agreed: 1, disagreed: 1 });
+  assert.equal(r.disagreements[0].messageId, 2);
+  assert.deepEqual(r.disagreements[0].coderA, [{ labelId: "friendly", quotes: ["bbb"] }]);
+  assert.deepEqual(r.disagreements[0].coderB, [{ labelId: "hostile", quotes: ["bb"] }]);
+  assert.equal(r.scores.coderA.participant.dominant, 1);
+  assert.equal(r.scores.coderA.ai.friendly, 1);
+  assert.equal(r.scores.coderB.ai.hostile, 1);
+});
+
+/* ---------------- 로그인 ---------------- */
+test("coder: 등록된 활성 코더 번호만 들어올 수 있다", withBackend(seed(), async () => {
+  assert.equal((await call(coderPOST, { action: "login", coderId: "999" })).status, 401);
+  assert.equal((await call(coderPOST, { action: "login", coderId: "303" })).status, 401, "비활성 코더");
+  assert.equal((await call(coderPOST, { action: "participants" })).status, 401, "토큰 없음");
+  await loginCoder("101");
+}));
+
+test("coder: 관리자가 비활성화하면 이미 받은 토큰도 막힌다", withBackend(seed(), async () => {
+  const h = await loginCoder("101");
+  await call(adminPOST, { action: "saveCoder", coder: { id: "101", name: "코더1", active: false } }, await loginAdmin());
+  assert.equal((await call(coderPOST, { action: "participants" }, h)).status, 401);
+}));
+
+/* ---------------- 코딩 ---------------- */
+test("coder: 드래그한 메시지로 화자를 정하고, 근거 문장은 메시지에서 서버가 잘라 저장한다", withBackend(seed(), async (backend) => {
+  const h = await loginCoder("101");
+  const conv = await call(coderPOST, { action: "conversation", code: "90000001" }, h);
+  assert.deepEqual(conv.body.messages.map((m) => m.id), [1, 2, 3, 4, 6, 7], "응답 실패 메시지(5)는 빠지고, 과제 1 → 과제 2 순서");
+  assert.equal(conv.body.messages.at(-1).task_code, "TASK_2_CONFLICT");
+
+  const r1 = await code(h, 1, "dominant", 0, 8);
+  assert.equal(r1.status, 200, JSON.stringify(r1.body));
+  assert.equal(r1.body.coding.speaker, "participant");
+  assert.equal(r1.body.coding.quote, "제 말이 맞으니");
+  const r2 = await code(h, 7, "hostile", 3, 12);
+  assert.equal(r2.body.coding.speaker, "ai");
+  assert.equal(r2.body.coding.task_code, "TASK_2_CONFLICT");
+  assert.equal(backend.db.codings.length, 2);
+
+  assert.equal((await code(h, 9, "dominant", 0, 2)).status, 404, "다른 참가자의 메시지는 코딩할 수 없다");
+  assert.equal((await code(h, 1, "dominant", 5, 999)).status, 400, "메시지 밖 범위");
+  assert.equal((await code(h, 1, "unknown", 0, 2)).status, 400, "없는 레이블");
+}));
+
+test("coder: 다른 코더의 코딩은 보이지도, 고치거나 지울 수도 없다", withBackend(seed(), async () => {
+  const h1 = await loginCoder("101");
+  const h2 = await loginCoder("202");
+  const mine = (await code(h1, 1, "dominant", 0, 4)).body.coding;
+  const other = await call(coderPOST, { action: "conversation", code: "90000001" }, h2);
+  assert.equal(other.body.codings.length, 0);
+  assert.equal((await call(coderPOST, { action: "myCodings" }, h2)).body.codings.length, 0);
+  assert.equal((await call(coderPOST, { action: "updateCoding", id: mine.id, labelId: "yielding" }, h2)).status, 404);
+  assert.equal((await call(coderPOST, { action: "deleteCoding", id: mine.id }, h2)).status, 404);
+  const list = await call(coderPOST, { action: "participants" }, h2);
+  assert.equal(list.body.participants[0].completedBy, undefined, "누가 완료했는지는 코더에게 보이지 않는다");
+}));
+
+test("coder: 내 코딩의 레이블·근거 범위·메모를 고치고 지울 수 있으며, 완료 후에는 막힌다", withBackend(seed(), async (backend) => {
+  const h = await loginCoder("101");
+  const c = (await code(h, 2, "friendly", 0, 7)).body.coding;
+  assert.equal((await call(coderPOST, { action: "updateCoding", id: c.id, labelId: "dominant", start: 0, end: 5, memo: "다시 보니 지배" }, h)).status, 200);
+  assert.deepEqual([backend.db.codings[0].label_id, backend.db.codings[0].quote, backend.db.codings[0].memo], ["dominant", "좋은 생각", "다시 보니 지배"]);
+  await call(coderPOST, { action: "setComplete", code: "90000001", completed: true }, h);
+  assert.equal((await code(h, 1, "dominant", 0, 2)).status, 409);
+  assert.equal((await call(coderPOST, { action: "deleteCoding", id: c.id }, h)).status, 409);
+  await call(coderPOST, { action: "setComplete", code: "90000001", completed: false }, h);
+  assert.equal((await call(coderPOST, { action: "deleteCoding", id: c.id }, h)).status, 200);
+  assert.equal(backend.db.codings.length, 0);
+}));
+
+/* ---------------- 비교 ---------------- */
+test("compare: 내가 완료하기 전에는 막히고, 상대가 완료하기 전에는 내용 없이 대기 상태만 보인다", withBackend(seed(), async () => {
+  const h1 = await loginCoder("101");
+  const h2 = await loginCoder("202");
+  await code(h1, 1, "dominant", 0, 4);
+  await code(h2, 1, "dominant", 2, 6);
+  await code(h2, 4, "friendly", 0, 3);
+  assert.equal((await call(coderPOST, { action: "compare", code: "90000001" }, h1)).status, 403);
+  await call(coderPOST, { action: "setComplete", code: "90000001", completed: true }, h1);
+  const waiting = await call(coderPOST, { action: "compare", code: "90000001" }, h1);
+  assert.equal(waiting.body.ready, false);
+  assert.equal(waiting.body.pairs, undefined, "상대 코딩은 공개되지 않는다");
+
+  await call(coderPOST, { action: "setComplete", code: "90000001", completed: true }, h2);
+  const ready = await call(coderPOST, { action: "compare", code: "90000001" }, h1);
+  assert.equal(ready.body.ready, true);
+  const [pair] = ready.body.pairs;
+  assert.deepEqual([pair.coderA, pair.coderB], ["101", "202"]);
+  assert.deepEqual(pair.codedMessages, { agreed: 1, disagreed: 1 });
+  assert.equal(pair.disagreements[0].messageId, 4);
+  assert.equal(pair.units.messages, 6);
+
+  const admin = await call(coderPOST, { action: "summary" }, await loginAdmin());
+  assert.equal(admin.body.results.length, 1);
+  assert.equal(admin.body.results[0].code, "90000001");
+}));
+
+/* ---------------- 기준표 ---------------- */
+test("codebook: 코더가 레이블 정의를 고치고 새 레이블을 추가할 수 있고, 단축키 중복은 막는다", withBackend(seed(), async (backend) => {
+  const h = await loginCoder("101");
+  const edit = await call(coderPOST, { action: "saveLabel", label: { id: "dominant", hotkey: 1, name: "지배적 발언", description: "새 정의", examples: "예: 내 말대로 해", color: "#c2410c" } }, h);
+  assert.equal(edit.status, 200, JSON.stringify(edit.body));
+  assert.equal(backend.db.coding_labels[0].description, "새 정의");
+  assert.equal(backend.db.coding_labels[0].updated_by, "coder:101");
+  assert.equal((await call(coderPOST, { action: "saveLabel", label: { name: "중립", hotkey: 2 } }, h)).status, 409);
+  const added = await call(coderPOST, { action: "saveLabel", label: { name: "중립 발언", hotkey: 5, color: "#555555" } }, h);
+  assert.equal(added.status, 200);
+  assert.equal(added.body.labels.length, 5);
+}));

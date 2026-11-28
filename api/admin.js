@@ -2,6 +2,7 @@ import { login, requireAdmin } from "../lib/admin-auth.js";
 import { createCodes, listErrors, listParticipants, participantRecords, setPlan, setSurvey } from "../lib/admin-data.js";
 import { errorResponse, HttpError, json, readJson } from "../lib/http.js";
 import { isPlan } from "../lib/plan.js";
+import { codingsForCodes, listCoders, saveCoder } from "../lib/coding.js";
 
 const MAX_EXPORT = 500;
 
@@ -30,7 +31,8 @@ export async function POST(request) {
       case "export": {
         const codes = codeList(body.codes);
         if (codes.length > MAX_EXPORT) throw new HttpError(400, `한 번에 ${MAX_EXPORT}명까지 내려받을 수 있습니다.`);
-        return json({ records: await participantRecords(codes), exportedAt: new Date().toISOString() });
+        const [records, codings] = await Promise.all([participantRecords(codes), codingsForCodes(codes)]);
+        return json({ records, codings, exportedAt: new Date().toISOString() });
       }
       case "setPlan": {
         if (!isPlan(body.plan)) throw new HttpError(400, "과제 배정 값이 올바르지 않습니다.");
@@ -43,6 +45,11 @@ export async function POST(request) {
         await setSurvey(code, body.completed === true);
         return json({ saved: true });
       }
+      case "coders":
+        return json({ coders: await listCoders() });
+      case "saveCoder":
+        await saveCoder(body.coder ?? {});
+        return json({ saved: true, coders: await listCoders() });
       case "createCodes": {
         if (!isPlan(body.plan)) throw new HttpError(400, "과제 배정 값이 올바르지 않습니다.");
         return json({ codes: await createCodes(Number(body.count), String(body.plan)) });

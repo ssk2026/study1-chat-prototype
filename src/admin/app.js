@@ -83,9 +83,7 @@
     try {
       const { token } = await api("login", { password: $("#adminPassword").value });
       writeToken(token);
-      $("#loginView").hidden = true;
-      $("#appView").hidden = false;
-      await load();
+      enterApp();
     } catch (error) {
       $("#loginError").textContent = error.message;
       $("#loginError").hidden = false;
@@ -122,7 +120,11 @@
       $("#refreshBtn").disabled = false;
     }
   }
-  $("#refreshBtn").addEventListener("click", load);
+  $("#refreshBtn").addEventListener("click", () => {
+    load();
+    loadErrors();
+    if (location.hash === "#coding") loadCoders();
+  });
 
   function visible() {
     const query = $("#searchInput").value.trim();
@@ -289,7 +291,7 @@
       toast(`코더 목록을 불러오지 못했습니다: ${error.message}`);
     }
   }
-  $("#coderPanel").addEventListener("toggle", (e) => e.target.open && loadCoders());
+
   $("#coderId").addEventListener("input", (e) => (e.target.value = e.target.value.replace(/\D/g, "")));
   $("#coderForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -471,13 +473,11 @@
       const { errors } = await api("errors", { limit: 300 });
       errorRowsCache = errors;
       renderErrors();
+      updateErrorBadge();
     } catch (error) {
       toast(`오류 기록을 불러오지 못했습니다: ${error.message}`);
     }
   }
-  $("#errorLog").addEventListener("toggle", (e) => {
-    if (e.target.open) loadErrors();
-  });
   $("#reloadErrors").addEventListener("click", loadErrors);
   $("#unlinkedOnly").addEventListener("change", renderErrors);
 
@@ -655,10 +655,34 @@
     }
   });
 
+  /* ---------- 상단 메뉴 ---------- */
+  const TABS = ["participants", "errors", "coding", "codes"];
+  function showTab() {
+    const tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "participants";
+    document.querySelectorAll(".tab-view").forEach((v) => (v.hidden = v.dataset.view !== tab));
+    document.querySelectorAll(".tabs a").forEach((a) => a.classList.toggle("active", a.dataset.tab === tab));
+    if ($("#appView").hidden) return;
+    if (tab === "errors") loadErrors();
+    if (tab === "coding") loadCoders();
+  }
+  addEventListener("hashchange", showTab);
+  // 메뉴의 오류 건수: 최근 24시간 동안 생긴 오류(경고 제외)
+  function updateErrorBadge() {
+    const since = Date.now() - 24 * 60 * 60 * 1000;
+    const recent = errorRowsCache.filter((e) => e.level === "error" && Date.parse(e.created_at) >= since).length;
+    $("#errorTabCount").textContent = recent;
+    $("#errorTabCount").hidden = !recent;
+    $("#errorTabCount").title = "최근 24시간 동안 생긴 오류";
+  }
+
   /* ---------- 시작 ---------- */
-  if (state.token) {
+  function enterApp() {
     $("#loginView").hidden = true;
     $("#appView").hidden = false;
+    showTab();
     load();
-  } else showLogin();
+    if (location.hash !== "#errors") loadErrors(); // 메뉴의 오류 건수 표시용
+  }
+  if (state.token) enterApp();
+  else showLogin();
 })();

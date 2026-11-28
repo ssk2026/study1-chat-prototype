@@ -600,6 +600,70 @@ summary:focus-visible {
     align-items: stretch;
   }
 }
+
+/* 상단 메뉴 */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: 1;
+  margin-left: 12px;
+}
+.tabs a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.tabs a:hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+.tabs a.active {
+  color: var(--ink);
+  background: var(--soft);
+  box-shadow: inset 0 -2px 0 var(--brand);
+}
+.tab-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  color: var(--danger);
+  background: var(--danger-soft);
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.tab-view {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.tab-title {
+  margin: 0;
+  font-size: 17px;
+}
+.topbar {
+  flex-wrap: wrap;
+}
+a.btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  color: inherit;
+}
+a.btn.primary {
+  color: #fff;
+}
+.tab-view.panel-block > .muted.small {
+  margin: 0;
+}
   </style>
 </head>
 <body>
@@ -618,6 +682,12 @@ summary:focus-visible {
   <div class="app" id="appView" hidden>
     <header class="topbar">
       <div class="brand"><span class="mark small" aria-hidden="true">S1</span><strong>연구 관리자</strong></div>
+      <nav class="tabs" aria-label="관리자 메뉴">
+        <a href="#participants" data-tab="participants">참가자 현황</a>
+        <a href="#errors" data-tab="errors">오류 기록 <span class="tab-count" id="errorTabCount" hidden></span></a>
+        <a href="#coding" data-tab="coding">대화 코딩</a>
+        <a href="#codes" data-tab="codes">코드 만들기</a>
+      </nav>
       <div class="top-actions">
         <span class="muted" id="refreshedAt"></span>
         <button class="btn" id="refreshBtn" type="button">새로고침</button>
@@ -626,6 +696,7 @@ summary:focus-visible {
     </header>
 
     <main class="main">
+      <div class="tab-view" data-view="participants">
       <section class="stats" id="stats" aria-label="진행 현황 요약"></section>
 
       <section class="toolbar" aria-label="검색과 일괄 작업">
@@ -682,18 +753,20 @@ summary:focus-visible {
         <p class="empty" id="emptyState" hidden></p>
       </section>
 
-      <details class="panel-block" id="errorLog">
-        <summary>오류 기록 <span class="muted" id="errorLogCount"></span></summary>
+      </div>
+
+      <section class="tab-view panel-block" data-view="errors" id="errorLog" hidden>
+        <h2 class="tab-title">오류 기록 <span class="muted" id="errorLogCount"></span></h2>
         <p class="muted small">서버 API 오류와 참가자 화면의 오류(네트워크 끊김, 응답 시간 초과, 스크립트 오류)를 최근 순으로 보여 줍니다. 대화 내용은 기록하지 않습니다.</p>
         <div class="error-tools">
           <label class="check-field"><input type="checkbox" id="unlinkedOnly" /> 참가자를 특정할 수 없는 오류만</label>
           <button class="btn small" id="reloadErrors" type="button">다시 불러오기</button>
         </div>
         <div class="table-wrap inner"><table class="grid compact"><thead><tr><th>시각</th><th>참가자 코드</th><th>구분</th><th>과제</th><th>위치</th><th>상태</th><th>내용</th></tr></thead><tbody id="errorRows"></tbody></table></div>
-      </details>
+      </section>
 
-      <details class="panel-block" id="coderPanel">
-        <summary>대화 코딩 · 코더 관리</summary>
+      <section class="tab-view panel-block" data-view="coding" id="coderPanel" hidden>
+        <h2 class="tab-title">대화 코딩 · 코더 관리</h2>
         <p class="muted small">코더는 <a href="/coding" target="_blank" rel="noopener">/coding</a> 페이지에서 등록된 코더 번호로 들어와 대화를 코딩합니다. 코더 번호를 아는 사람은 그 코더로 들어올 수 있으니, 추측하기 어려운 번호를 쓰고 코더에게 따로 전해 주세요.</p>
         <div class="error-tools">
           <form class="create-form" id="coderForm">
@@ -704,17 +777,18 @@ summary:focus-visible {
           <a class="btn primary" href="/coding?admin#compare" id="openCompare">코딩 일치율 비교 보기</a>
         </div>
         <div class="table-wrap inner"><table class="grid compact"><thead><tr><th>코더 번호</th><th>이름</th><th>상태</th><th>등록</th><th></th></tr></thead><tbody id="coderRows"></tbody></table></div>
-      </details>
+      </section>
 
-      <details class="panel-block create">
-        <summary>참가자 코드 만들기</summary>
+      <section class="tab-view panel-block create" data-view="codes" hidden>
+        <h2 class="tab-title">참가자 코드 만들기</h2>
+        <p class="muted small">새 코드는 '참가자 현황'에 바로 나타나고 자동으로 선택됩니다. 거기서 엑셀로 내려받아 코드 목록을 챙길 수 있습니다.</p>
         <form class="create-form" id="createForm">
           <label class="field inline"><span>개수</span><input id="createCount" type="number" min="1" max="500" value="10" /></label>
           <label class="field inline"><span>과제 배정</span><select id="createPlan"></select></label>
           <button class="btn" type="submit">코드 만들기</button>
           <span class="muted" id="createResult"></span>
         </form>
-      </details>
+      </section>
     </main>
   </div>
 
@@ -814,9 +888,7 @@ summary:focus-visible {
     try {
       const { token } = await api("login", { password: $("#adminPassword").value });
       writeToken(token);
-      $("#loginView").hidden = true;
-      $("#appView").hidden = false;
-      await load();
+      enterApp();
     } catch (error) {
       $("#loginError").textContent = error.message;
       $("#loginError").hidden = false;
@@ -853,7 +925,11 @@ summary:focus-visible {
       $("#refreshBtn").disabled = false;
     }
   }
-  $("#refreshBtn").addEventListener("click", load);
+  $("#refreshBtn").addEventListener("click", () => {
+    load();
+    loadErrors();
+    if (location.hash === "#coding") loadCoders();
+  });
 
   function visible() {
     const query = $("#searchInput").value.trim();
@@ -1020,7 +1096,7 @@ summary:focus-visible {
       toast(`코더 목록을 불러오지 못했습니다: ${error.message}`);
     }
   }
-  $("#coderPanel").addEventListener("toggle", (e) => e.target.open && loadCoders());
+
   $("#coderId").addEventListener("input", (e) => (e.target.value = e.target.value.replace(/\D/g, "")));
   $("#coderForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1202,13 +1278,11 @@ summary:focus-visible {
       const { errors } = await api("errors", { limit: 300 });
       errorRowsCache = errors;
       renderErrors();
+      updateErrorBadge();
     } catch (error) {
       toast(`오류 기록을 불러오지 못했습니다: ${error.message}`);
     }
   }
-  $("#errorLog").addEventListener("toggle", (e) => {
-    if (e.target.open) loadErrors();
-  });
   $("#reloadErrors").addEventListener("click", loadErrors);
   $("#unlinkedOnly").addEventListener("change", renderErrors);
 
@@ -1386,12 +1460,36 @@ summary:focus-visible {
     }
   });
 
+  /* ---------- 상단 메뉴 ---------- */
+  const TABS = ["participants", "errors", "coding", "codes"];
+  function showTab() {
+    const tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "participants";
+    document.querySelectorAll(".tab-view").forEach((v) => (v.hidden = v.dataset.view !== tab));
+    document.querySelectorAll(".tabs a").forEach((a) => a.classList.toggle("active", a.dataset.tab === tab));
+    if ($("#appView").hidden) return;
+    if (tab === "errors") loadErrors();
+    if (tab === "coding") loadCoders();
+  }
+  addEventListener("hashchange", showTab);
+  // 메뉴의 오류 건수: 최근 24시간 동안 생긴 오류(경고 제외)
+  function updateErrorBadge() {
+    const since = Date.now() - 24 * 60 * 60 * 1000;
+    const recent = errorRowsCache.filter((e) => e.level === "error" && Date.parse(e.created_at) >= since).length;
+    $("#errorTabCount").textContent = recent;
+    $("#errorTabCount").hidden = !recent;
+    $("#errorTabCount").title = "최근 24시간 동안 생긴 오류";
+  }
+
   /* ---------- 시작 ---------- */
-  if (state.token) {
+  function enterApp() {
     $("#loginView").hidden = true;
     $("#appView").hidden = false;
+    showTab();
     load();
-  } else showLogin();
+    if (location.hash !== "#errors") loadErrors(); // 메뉴의 오류 건수 표시용
+  }
+  if (state.token) enterApp();
+  else showLogin();
 })();
   </script>
 </body>

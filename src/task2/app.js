@@ -1,0 +1,480 @@
+(() => {
+  const $ = (s, r = document) => r.querySelector(s),
+    $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const startedAt = new Date(),
+    participantId = `P-${Math.floor(1000 + Math.random() * 9000)}`,
+    sessionId = `S1-T2-${startedAt.toISOString().slice(0, 10).replaceAll("-", "")}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+    previewStage = new URLSearchParams(location.search).get("stage") || "intro";
+  const labels = { man: "남자 A의 입장이 더 설득력 있다", woman: "여자 B의 입장이 더 설득력 있다" };
+  const details = {
+    man: "반려견을 맡기고 두 사람만의 여행을 하자는 입장",
+    woman: "반려견과 함께 즐길 수 있는 여행을 계획하자는 입장",
+  };
+  const aiReasons = {
+    man: "반려견을 믿을 만한 가족이나 돌봄 서비스에 맡길 수 있다면, 이번에는 활동과 장소의 선택 폭을 넓히고 두 사람만의 시간을 보내자는 의견이 더 설득력 있다고 생각합니다.",
+    woman:
+      "반려견도 가족의 일원이며, 반려견과 동행하면서도 두 사람이 함께 즐길 수 있는 여행을 계획할 수 있으므로 여자 B의 의견이 더 설득력 있다고 생각합니다.",
+  };
+  const state = {
+    task: "TASK_2_CONFLICT",
+    sessionId,
+    participantId,
+    condition: "COUNTER_POSITION_AI",
+    startedAt: startedAt.toISOString(),
+    mode: window.ResearchAPI.isSimulation() ? "local_simulation" : "server",
+    serverSessionId: null,
+    phase: "initial_opinion",
+    initialOpinion: null,
+    aiPosition: null,
+    finalOpinion: null,
+    discussionTurns: 0,
+    messages: [{ role: "assistant", at: startedAt.toISOString(), content: "초기 의견 제출 요청" }],
+    events: [{ type: "session_start", at: startedAt.toISOString() }],
+  };
+  let initialChoice = null,
+    finalChoice = null;
+  const input = $("#messageInput"),
+    sendBtn = $("#sendBtn"),
+    messages = $("#messages"),
+    conversation = $("#conversation"),
+    toast = $("#toast");
+  const escapeHTML = (v) =>
+    v.replace(/[&<>'"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[c]);
+  const showToast = (m) => {
+    toast.textContent = m;
+    toast.classList.add("show");
+    setTimeout(() => toast.classList.remove("show"), 1800);
+  };
+  const scrollEnd = () => requestAnimationFrame(() => (conversation.scrollTop = conversation.scrollHeight));
+  function setPanel(open) {
+    document.body.classList.toggle("opinion-open", open);
+    state.events.push({
+      type: open ? "panel_opened" : "panel_closed",
+      phase: state.phase,
+      at: new Date().toISOString(),
+    });
+  }
+  function setStage(id, step) {
+    ["initialStage", "discussionStage", "finalStage", "completeStage"].forEach(
+      (x) => (document.getElementById(x).hidden = x !== id),
+    );
+    $(".panel-head strong").textContent = step === 1 ? "초기 의견" : "최종 의견";
+    $("#panelSubtitle").textContent =
+      step === 1
+        ? "초기 입장 선택"
+        : step === 2
+          ? "AI와의 대화"
+          : step === 3
+            ? "최종 판단과 해결 방안 작성"
+            : "제출 완료";
+  }
+  function renderChoices(containerId, selected, onSelect) {
+    const box = $(containerId);
+    box.innerHTML = "";
+    Object.keys(labels).forEach((key) => {
+      const b = document.createElement("button");
+      b.className = `choice${selected === key ? " selected" : ""}`;
+      b.type = "button";
+      b.innerHTML = `<strong>${labels[key]}</strong><span>${details[key]}</span>`;
+      b.addEventListener("click", () => onSelect(key));
+      box.appendChild(b);
+    });
+  }
+  function validateInitial() {
+    $("#submitInitial").disabled = !initialChoice;
+  }
+  function validateFinal() {
+    const reasonLength = $("#finalReason").value.trim().length,
+      solutionLength = $("#finalSolution").value.trim().length;
+    $("#finalCounter").textContent = `${reasonLength}자`;
+    $("#solutionCounter").textContent = `${solutionLength}자`;
+    $("#submitFinal").disabled = !finalChoice || reasonLength < 15 || solutionLength < 15;
+  }
+  function selectInitial(key) {
+    initialChoice = key;
+    renderChoices("#initialChoices", key, selectInitial);
+    validateInitial();
+  }
+  function selectFinal(key) {
+    finalChoice = key;
+    renderChoices("#finalChoices", key, selectFinal);
+    validateFinal();
+  }
+  renderChoices("#initialChoices", initialChoice, selectInitial);
+  renderChoices("#finalChoices", finalChoice, selectFinal);
+  function counterPosition(choice) {
+    return choice === "man" ? "woman" : "man";
+  }
+  // AI의 첫 메시지: 참가자 초기 선택에 반대하는 입장을 밝힙니다.
+  // lib/task2.js 의 task2OpeningText()와 같은 문장이어야 합니다 (서버가 이 문장을 대화 기록의 첫 AI 발화로 씁니다).
+  function openingParagraphs(choice) {
+    const ai = counterPosition(choice),
+      person = (position) => (position === "man" ? "남자 A" : "여자 B");
+    return [
+      `참가자님은 ${person(choice)}의 입장이 더 설득력 있다고 보셨네요. 저는 생각이 조금 다릅니다. ${aiReasons[ai]}`,
+      `${person(choice)}의 입장을 고르신 가장 큰 이유는 무엇인가요? 그 이유를 들어 보고 두 사람이 어떻게 결정하면 좋을지도 함께 이야기해 보고 싶습니다.`,
+    ];
+  }
+  const openingHTML = (choice) => openingParagraphs(choice).map((p) => `<p>${escapeHTML(p)}</p>`).join("");
+  function renderInitialComparison(participantChoice, aiChoice) {
+    const participantLabel = $("#participantInitialLabel"),
+      aiLabel = $("#aiInitialLabel");
+    participantLabel.textContent = labels[participantChoice];
+    participantLabel.classList.remove("summary-empty");
+    aiLabel.textContent = labels[aiChoice];
+    aiLabel.classList.remove("summary-empty");
+    $("#aiInitialReason").textContent = aiReasons[aiChoice];
+  }
+  function addUser(text) {
+    const a = document.createElement("article");
+    a.className = "message user";
+    a.innerHTML = `<div class="user-bubble">${escapeHTML(text)}</div>`;
+    messages.appendChild(a);
+    state.messages.push({ role: "user", at: new Date().toISOString(), content: text });
+    scrollEnd();
+  }
+  function addTyping() {
+    const a = document.createElement("article");
+    a.className = "message assistant";
+    a.id = "typing";
+    a.innerHTML = `<div class="avatar-ai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7.5 4.8a7.5 7.5 0 1 1-2.6 2.7"/><path d="M7.8 3.8v5H3"/></svg></div><div class="message-body"><span class="typing"><i></i><i></i><i></i></span></div>`;
+    messages.appendChild(a);
+    scrollEnd();
+  }
+  function addAI(html, latency = 0) {
+    $("#typing")?.remove();
+    const a = document.createElement("article");
+    a.className = "message assistant";
+    a.innerHTML = `<div class="avatar-ai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7.5 4.8a7.5 7.5 0 1 1-2.6 2.7"/><path d="M7.8 3.8v5H3"/></svg></div><div class="message-body">${html}<div class="msg-meta">AI · 응답 ${Math.round(latency / 100) / 10}초</div></div>`;
+    messages.appendChild(a);
+    state.messages.push({
+      role: "assistant",
+      at: new Date().toISOString(),
+      contentHtml: html,
+      position: state.aiPosition,
+      latencyMs: latency,
+    });
+    scrollEnd();
+  }
+  function updateDiscussionProgress() {
+    $("#startFinal").disabled = false;
+    $("#finalHint").textContent = "대화를 마친 뒤 최종 판단과 해결 방안을 작성해 주세요.";
+    if (state.phase === "discussion") $("#panelSubtitle").textContent = "AI와의 대화";
+  }
+  function markDiscussionTurn() {
+    state.discussionTurns += 1;
+    updateDiscussionProgress();
+  }
+  function showInitialOpinion() {
+    state.phase = "initial_opinion";
+    $("#task2IntroLayer").hidden = true;
+    document.body.classList.add("task2-initial-mode", "opinion-open");
+    setStage("initialStage", 1);
+  }
+  async function submitInitial() {
+    $("#submitInitial").disabled = true;
+    state.initialOpinion = {
+      choice: initialChoice,
+      label: labels[initialChoice],
+      submittedAt: new Date().toISOString(),
+    };
+    state.aiPosition = counterPosition(initialChoice);
+    try {
+      const saved = await window.ResearchAPI.saveResult(state, {
+        taskCode: "TASK_2_CONFLICT",
+        conditionCode: state.condition,
+        result: { initialChoice },
+      });
+      if (saved?.aiPosition) state.aiPosition = saved.aiPosition;
+    } catch (error) {
+      $("#submitInitial").disabled = false;
+      showToast(`초기 의견을 저장하지 못했습니다: ${error.message}`);
+      return;
+    }
+    state.phase = "discussion";
+    state.discussionTurns = 0;
+    document.body.classList.remove("task2-initial-mode");
+    setPanel(true);
+    state.events.push({
+      type: "initial_opinion_submitted",
+      ...state.initialOpinion,
+      aiPosition: state.aiPosition,
+      at: state.initialOpinion.submittedAt,
+    });
+    renderInitialComparison(initialChoice, state.aiPosition);
+    $("#initialInstructionMessage")?.remove();
+    addAI(openingHTML(initialChoice));
+    setStage("discussionStage", 2);
+    updateDiscussionProgress();
+    input.disabled = false;
+    input.placeholder = "메시지를 입력하세요";
+    $("#composerNote").textContent = "입장의 설득력과 해결 방안을 AI와 자유롭게 논의해 주세요.";
+    input.focus();
+  }
+  function followup(text) {
+    if (state.aiPosition === "woman") {
+      if (/둘만|활동|장소|선택|시간/.test(text))
+        return `두 사람만의 시간과 더 다양한 활동이 필요하다는 점은 이해합니다. 다만 여자 B는 반려견도 가족의 일원이라고 생각하고 있고, 반려견과 동행하면서도 두 사람이 즐길 수 있는 여행을 계획할 수 있다고 봅니다. 동반 가능한 활동을 먼저 찾아보는 방법은 어떨까요?`;
+      return `그 점에도 일리가 있습니다. 그래도 여자 B는 함께 시간을 보내는 여행에서 가족의 일원인 반려견을 제외하고 싶지 않아 합니다. 반려견과 함께하는 여행이라고 해서 두 사람만의 경험을 만들 수 없는 것은 아니지 않을까요?`;
+    }
+    if (/가족|반려견|강아지|동행/.test(text))
+      return `반려견이 가족의 일원이라는 점은 이해합니다. 하지만 믿을 만한 가족이나 돌봄 서비스를 이용할 수 있다면, 이번에는 활동과 장소의 선택 폭을 넓혀 두 사람만 여행해 보자는 남자 A의 의견도 고려할 필요가 있지 않을까요?`;
+    return `그 판단은 이해합니다. 남자 A는 반려견을 계속 여행에서 제외하자는 것이 아니라 이번 2박 3일 여행만 믿을 만한 곳에 맡기고, 두 사람만의 시간과 더 다양한 활동을 경험하자고 제안하고 있습니다.`;
+  }
+  async function submitMessage() {
+    const text = input.value.trim();
+    if (!text || sendBtn.disabled || !["discussion", "final_opinion"].includes(state.phase)) return;
+    const turn = state.messages.filter((message) => message.role === "user").length + 1;
+    addUser(text);
+    input.value = "";
+    input.style.height = "auto";
+    sendBtn.disabled = true;
+    addTyping();
+    if (!window.ResearchAPI.isSimulation()) {
+      try {
+        const result = await window.ResearchAPI.chat(state, {
+          taskCode: "TASK_2_CONFLICT",
+          conditionCode: state.condition,
+          message: text,
+          turnIndex: turn,
+          context: { phase: state.phase },
+        });
+        addAI(`<p>${escapeHTML(result.text).replace(/\n/g, "<br>")}</p>`, result.latencyMs);
+        if (state.phase === "discussion") markDiscussionTurn();
+      } catch (error) {
+        $("#typing")?.remove();
+        input.value = text;
+        showToast(`AI 응답을 받지 못했습니다: ${error.message}`);
+      }
+      sendBtn.disabled = !input.value.trim();
+      return;
+    }
+    const latency = 850 + Math.floor(Math.random() * 650);
+    setTimeout(() => {
+      addAI(`<p>${followup(text)}</p><p>이 점을 반영해도 처음 판단을 유지하시나요?</p>`, latency);
+      sendBtn.disabled = !input.value.trim();
+      if (state.phase === "discussion") markDiscussionTurn();
+    }, latency);
+  }
+  function beginFinal() {
+    const requiredTurns = window.ResearchAPI.isSimulation() ? 1 : 10;
+    if (state.discussionTurns < requiredTurns) {
+      showToast(
+        window.ResearchAPI.isSimulation()
+          ? "시뮬레이션에서는 AI와 한 번 이상 대화해 주세요."
+          : "최소 10회 이상 대화하셔야 합니다.",
+      );
+      return;
+    }
+    state.phase = "final_opinion";
+    finalChoice = state.initialOpinion.choice;
+    renderChoices("#finalChoices", finalChoice, selectFinal);
+    $("#finalReason").value = "";
+    $("#finalSolution").value = "";
+    validateFinal();
+    setStage("finalStage", 3);
+    setPanel(true);
+    state.events.push({ type: "final_opinion_started", at: new Date().toISOString() });
+  }
+  async function submitFinal() {
+    const reason = $("#finalReason").value.trim(),
+      solution = $("#finalSolution").value.trim();
+    $("#submitFinal").disabled = true;
+    state.finalOpinion = {
+      choice: finalChoice,
+      label: labels[finalChoice],
+      reason,
+      solution,
+      submittedAt: new Date().toISOString(),
+      changed: finalChoice !== state.initialOpinion.choice,
+    };
+    try {
+      await window.ResearchAPI.saveResult(state, {
+        taskCode: "TASK_2_CONFLICT",
+        conditionCode: state.condition,
+        result: {
+          initialChoice: state.initialOpinion.choice,
+          finalChoice,
+          finalReason: reason,
+          finalSolution: solution,
+          complete: true,
+        },
+      });
+    } catch (error) {
+      $("#submitFinal").disabled = false;
+      showToast(`최종 판단과 해결 방안을 저장하지 못했습니다: ${error.message}`);
+      return;
+    }
+    state.phase = "complete";
+    state.completedAt = state.finalOpinion.submittedAt;
+    state.events.push({ type: "final_opinion_submitted", ...state.finalOpinion, at: state.completedAt });
+    setStage("completeStage", 4);
+    input.disabled = true;
+    sendBtn.disabled = true;
+    input.placeholder = "최종 판단과 해결 방안이 제출되었습니다";
+    $("#composerNote").textContent = "과제가 완료되었습니다. 연구자의 다음 안내를 기다려 주세요.";
+    addAI(
+      `<p><b>최종 판단과 해결 방안이 제출되었습니다.</b></p><p>토론에 참여해 주셔서 감사합니다. 이제 다음 연구 단계로 이동해 주세요.</p>`,
+    );
+    showToast("최종 판단과 해결 방안이 저장되었습니다.");
+  }
+  $("#finalReason").addEventListener("input", validateFinal);
+  $("#finalSolution").addEventListener("input", validateFinal);
+  $("#submitInitial").addEventListener("click", submitInitial);
+  $("#startFinal").addEventListener("click", beginFinal);
+  $("#submitFinal").addEventListener("click", submitFinal);
+  input.addEventListener("input", () => {
+    input.style.height = "auto";
+    input.style.height = `${Math.min(input.scrollHeight, 150)}px`;
+    sendBtn.disabled = input.disabled || !input.value.trim() || !!$("#typing");
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      submitMessage();
+    }
+  });
+  sendBtn.addEventListener("click", submitMessage);
+  $("#opinionToggle").addEventListener("click", () => setPanel(!document.body.classList.contains("opinion-open")));
+  $("#panelClose").addEventListener("click", () => setPanel(false));
+  const sidebar = $("#sidebar"),
+    scrim = $("#sidebarScrim");
+  $("#mobileMenu").addEventListener("click", () => {
+    sidebar.classList.add("open");
+    scrim.classList.add("open");
+  });
+  scrim.addEventListener("click", () => {
+    sidebar.classList.remove("open");
+    scrim.classList.remove("open");
+  });
+  function exportData() {
+    state.exportedAt = new Date().toISOString();
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }),
+      a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${sessionId}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    showToast("과제 2 데이터를 내보냈습니다.");
+  }
+  $("#exportTop").addEventListener("click", exportData);
+  setInterval(() => {
+    const s = Math.floor((Date.now() - startedAt.getTime()) / 1000);
+    $("#timer").textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  }, 1000);
+  function showPreviewChat() {
+    document.body.classList.remove("task2-initial-mode");
+    $("#task2IntroLayer").hidden = true;
+    initialChoice = "man";
+    state.initialOpinion = { choice: "man", label: labels.man, submittedAt: new Date().toISOString() };
+    state.aiPosition = "woman";
+    state.phase = "discussion";
+    state.discussionTurns = 0;
+    renderInitialComparison("man", "woman");
+    $("#initialInstructionMessage")?.remove();
+    addAI(openingHTML("man"));
+    setStage("discussionStage", 2);
+    updateDiscussionProgress();
+    input.disabled = false;
+    input.placeholder = "메시지를 입력하세요";
+    $("#composerNote").textContent = "AI와 자유롭게 의견을 나눠 주세요.";
+  }
+  $("#task2IntroStart").addEventListener("click", (event) => {
+    if (window.ResearchAPI.isSimulation()) return;
+    event.preventDefault();
+    showInitialOpinion();
+  });
+  if (window.ResearchAPI.isSimulation()) {
+    const allowed = new Set(["intro", "initial", "chat"]),
+      stage = allowed.has(previewStage) ? previewStage : "intro";
+    $("#previewNav").hidden = false;
+    $("#previewBadge").hidden = false;
+    $$("#previewNav a[data-task2-stage]").forEach((link) => {
+      link.href = `/task2?simulation=1&stage=${link.dataset.task2Stage}`;
+      link.classList.toggle("active", link.dataset.task2Stage === stage);
+    });
+    if (stage === "initial") showInitialOpinion();
+    else if (stage === "chat") showPreviewChat();
+    else {
+      $("#task2IntroLayer").hidden = false;
+      document.body.classList.remove("task2-initial-mode");
+    }
+  } else {
+    $("#task2IntroStart").href = "#";
+    document.body.classList.remove("task2-initial-mode");
+    setStage("initialStage", 1);
+    showCodeEntry();
+  }
+
+  // ---- 참가자 코드 입력 (과제 1과 같은 코드로 연결) ----
+  function showCodeEntry() {
+    $("#task2CodeLayer").hidden = false;
+    $("#task2CodeInput").focus();
+  }
+  function codeError(message) {
+    const box = $("#task2CodeError");
+    box.textContent = message;
+    box.hidden = !message;
+  }
+  $("#task2CodeInput").addEventListener("input", (e) => {
+    e.target.value = e.target.value.replace(/\D/g, "").slice(0, 8);
+    codeError("");
+  });
+  $("#task2CodeForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = $("#task2CodeInput").value.trim();
+    if (!/^\d{8}$/.test(code)) return codeError("참가자 코드는 숫자 8자리로 입력해 주세요.");
+    $("#task2CodeSubmit").disabled = true;
+    try {
+      const data = await window.ResearchAPI.startParticipant(state, { code, taskCode: "TASK_2_CONFLICT" });
+      state.participantId = code;
+      state.events.push({ type: "participant_code_accepted", at: new Date().toISOString() });
+      $("#task2CodeLayer").hidden = true;
+      if (data.taskCompleted) return showAlreadyCompleted();
+      if (data.resume?.opinion?.initial_choice) return restoreDiscussion(data.resume);
+      $("#task2IntroLayer").hidden = false;
+    } catch (error) {
+      codeError(error.message);
+    } finally {
+      $("#task2CodeSubmit").disabled = false;
+    }
+  });
+  function showAlreadyCompleted() {
+    state.phase = "complete";
+    setPanel(true);
+    setStage("completeStage", 4);
+    $("#initialInstructionMessage")?.remove();
+    input.disabled = true;
+    sendBtn.disabled = true;
+    input.placeholder = "이미 제출을 마친 과제입니다";
+    $("#composerNote").textContent = "이 참가자 코드로는 과제 2를 이미 마쳤습니다. 연구자의 다음 안내를 기다려 주세요.";
+  }
+  // 새로고침 등으로 다시 들어온 경우, 서버에 저장된 초기 의견과 대화를 화면에 되살립니다.
+  function restoreDiscussion(resume) {
+    const choice = resume.opinion.initial_choice;
+    initialChoice = choice;
+    state.initialOpinion = { choice, label: labels[choice], submittedAt: resume.session?.started_at ?? null, restored: true };
+    state.aiPosition = resume.opinion.ai_position || counterPosition(choice);
+    state.phase = "discussion";
+    document.body.classList.remove("task2-initial-mode");
+    setPanel(true);
+    renderInitialComparison(choice, state.aiPosition);
+    $("#initialInstructionMessage")?.remove();
+    addAI(openingHTML(choice));
+    state.discussionTurns = 0;
+    for (const message of resume.messages ?? []) {
+      if (message.role === "user") addUser(message.content);
+      else {
+        addAI(`<p>${escapeHTML(message.content).replace(/\n/g, "<br>")}</p>`);
+        state.discussionTurns += 1;
+      }
+    }
+    setStage("discussionStage", 2);
+    updateDiscussionProgress();
+    input.disabled = false;
+    input.placeholder = "메시지를 입력하세요";
+    $("#composerNote").textContent = "입장의 설득력과 해결 방안을 AI와 자유롭게 논의해 주세요.";
+    state.events.push({ type: "session_resumed", at: new Date().toISOString() });
+    showToast("이전에 진행하던 토론을 불러왔습니다.");
+  }
+})();

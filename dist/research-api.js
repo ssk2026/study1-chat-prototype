@@ -82,17 +82,17 @@
     return request("/api/public-config");
   }
 
-  async function validateParticipantCode(code) {
-    if (simulation) return { valid: true, consentRequired: true, resumeAvailable: false, taskCompleted: false };
-    return request("/api/participant", { method: "POST", body: JSON.stringify({ action: "validate", code }) });
+  async function validateParticipantCode(code, { taskCode = "TASK_1_DESERT" } = {}) {
+    if (simulation) return { valid: true, consentRequired: taskCode === "TASK_1_DESERT", resumeAvailable: false, taskCompleted: false };
+    return request("/api/participant", { method: "POST", body: JSON.stringify({ action: "validate", code, taskCode }) });
   }
 
-  async function startParticipant(state, { code, consentAccepted, consentVersion }) {
+  async function startParticipant(state, { code, consentAccepted, consentVersion, taskCode = "TASK_1_DESERT" }) {
     if (simulation) {
       state.participantId = code || "TEST-CODE";
       return { sessionId: null, participantId: state.participantId, taskCompleted: false, resume: null, postSurveyUrl: "" };
     }
-    const data = await request("/api/participant", { method: "POST", body: JSON.stringify({ action: "start", code, consentAccepted, consentVersion }) });
+    const data = await request("/api/participant", { method: "POST", body: JSON.stringify({ action: "start", code, consentAccepted, consentVersion, taskCode }) });
     state.serverSessionId = data.sessionId;
     state.participantId = data.participantId;
     return data;
@@ -107,7 +107,6 @@
         clientMessageId,
         taskCode,
         message,
-        history: historyFrom(state.messages.slice(0, -1)),
         context,
         turnIndex,
       }),

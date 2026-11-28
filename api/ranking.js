@@ -1,8 +1,9 @@
+import { withErrorLog } from "../lib/error-log.js";
 import { errorResponse, HttpError, json, readJson, requireString } from "../lib/http.js";
 import { countPositionDifferences, createContrastingRanking, isCompleteRanking } from "../lib/rankings.js";
 import { findSession, supabaseRequest } from "../lib/supabase.js";
 
-export async function POST(request) {
+async function handle(request) {
   try {
     const body = await readJson(request);
     const sessionId = requireString(body.sessionId, "sessionId", { max: 80 });
@@ -49,3 +50,5 @@ export async function POST(request) {
     return errorResponse(error);
   }
 }
+
+export const POST = withErrorLog("ranking", handle);

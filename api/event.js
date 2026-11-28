@@ -1,7 +1,8 @@
+import { withErrorLog } from "../lib/error-log.js";
 import { errorResponse, json, readJson, requireString } from "../lib/http.js";
 import { findSession, supabaseRequest } from "../lib/supabase.js";
 
-export async function POST(request) {
+async function handle(request) {
   try {
     const body = await readJson(request);
     const sessionId = requireString(body.sessionId, "sessionId", { max: 80 });
@@ -23,3 +24,4 @@ export async function POST(request) {
   }
 }
 
+export const POST = withErrorLog("event", handle);

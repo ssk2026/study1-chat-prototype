@@ -1,5 +1,5 @@
 import { login, requireAdmin } from "../lib/admin-auth.js";
-import { createCodes, listParticipants, participantRecords, setPlan } from "../lib/admin-data.js";
+import { createCodes, listErrors, listParticipants, participantRecords, setPlan, setSurvey } from "../lib/admin-data.js";
 import { errorResponse, HttpError, json, readJson } from "../lib/http.js";
 import { isPlan } from "../lib/plan.js";
 
@@ -35,6 +35,13 @@ export async function POST(request) {
       case "setPlan": {
         if (!isPlan(body.plan)) throw new HttpError(400, "과제 배정 값이 올바르지 않습니다.");
         return json(await setPlan(codeList(body.codes), String(body.plan)));
+      }
+      case "errors":
+        return json({ errors: await listErrors(Number(body.limit) || 300) });
+      case "setSurvey": {
+        const [code] = codeList([body.code]);
+        await setSurvey(code, body.completed === true);
+        return json({ saved: true });
       }
       case "createCodes": {
         if (!isPlan(body.plan)) throw new HttpError(400, "과제 배정 값이 올바르지 않습니다.");

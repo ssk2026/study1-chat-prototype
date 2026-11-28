@@ -45,13 +45,15 @@
               <option>시작 전</option>
               <option>동의함 · 과제 시작 전</option>
               <option>진행 중</option>
-              <option>모두 완료</option>
+              <option>과제 완료 · 설문 전</option>
+              <option>사후 설문 완료</option>
               <option>철회</option>
             </select>
           </label>
           <label class="field"><span>과제 배정</span>
             <select id="planFilter"><option value="">모두</option></select>
           </label>
+          <label class="check-field"><input type="checkbox" id="errorFilter" /> 오류가 있는 참가자만</label>
         </div>
         <div class="bulk">
           <div class="selection">
@@ -77,7 +79,8 @@
               <th>전체 상태</th>
               <th>과제 1 (사막 생존)</th>
               <th>과제 2 (갈등 토론)</th>
-              <th>동의</th>
+              <th>사후 설문·디브리핑</th>
+              <th>오류</th>
               <th>최근 접속</th>
               <th></th>
             </tr>
@@ -87,7 +90,17 @@
         <p class="empty" id="emptyState" hidden></p>
       </section>
 
-      <details class="create">
+      <details class="panel-block" id="errorLog">
+        <summary>오류 기록 <span class="muted" id="errorLogCount"></span></summary>
+        <p class="muted small">서버 API 오류와 참가자 화면의 오류(네트워크 끊김, 응답 시간 초과, 스크립트 오류)를 최근 순으로 보여 줍니다. 대화 내용은 기록하지 않습니다.</p>
+        <div class="error-tools">
+          <label class="check-field"><input type="checkbox" id="unlinkedOnly" /> 참가자를 특정할 수 없는 오류만</label>
+          <button class="btn small" id="reloadErrors" type="button">다시 불러오기</button>
+        </div>
+        <div class="table-wrap inner"><table class="grid compact"><thead><tr><th>시각</th><th>참가자 코드</th><th>구분</th><th>과제</th><th>위치</th><th>상태</th><th>내용</th></tr></thead><tbody id="errorRows"></tbody></table></div>
+      </details>
+
+      <details class="panel-block create">
         <summary>참가자 코드 만들기</summary>
         <form class="create-form" id="createForm">
           <label class="field inline"><span>개수</span><input id="createCount" type="number" min="1" max="500" value="10" /></label>

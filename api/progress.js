@@ -1,3 +1,4 @@
+import { withErrorLog } from "../lib/error-log.js";
 import { errorResponse, HttpError, json, readJson, requireString } from "../lib/http.js";
 import { isCompleteRanking } from "../lib/rankings.js";
 import { findSession, supabaseRequest } from "../lib/supabase.js";
@@ -9,7 +10,7 @@ function limitedReasons(value) {
   return Object.fromEntries(Object.entries(value).slice(0, 10).map(([item, reason]) => [String(item).slice(0, 80), String(reason ?? "").slice(0, 300)]));
 }
 
-export async function POST(request) {
+async function handle(request) {
   try {
     const body = await readJson(request);
     const sessionId = requireString(body.sessionId, "sessionId", { max: 80 });
@@ -50,3 +51,5 @@ export async function POST(request) {
     return errorResponse(error);
   }
 }
+
+export const POST = withErrorLog("progress", handle);

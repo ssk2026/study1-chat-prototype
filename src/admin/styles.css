@@ -361,15 +361,89 @@ summary:focus-visible {
   color: var(--muted);
 }
 
-.create {
+.panel-block {
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--panel);
+  min-width: 0;
 }
-.create summary {
+.panel-block summary {
   cursor: pointer;
   font-weight: 750;
+}
+.small {
+  font-size: 12px;
+}
+.check-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: center;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.check-field input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--brand);
+}
+.error-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0 10px;
+}
+.table-wrap.inner {
+  max-height: 520px;
+  overflow: auto;
+}
+.grid.compact {
+  min-width: 980px;
+  font-size: 13px;
+}
+.grid.compact td {
+  vertical-align: top;
+}
+.grid .msg {
+  max-width: 460px;
+  overflow-wrap: anywhere;
+}
+.link-btn {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--brand-dark);
+  font-weight: 750;
+  cursor: pointer;
+  text-decoration: underline;
+  font-variant-numeric: tabular-nums;
+}
+.count-badge {
+  display: inline-block;
+  min-width: 24px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  text-align: center;
+  font-weight: 800;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.count-badge.error {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.count-badge.warning {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+.survey-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
 }
 .create-form {
   margin-top: 12px;

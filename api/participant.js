@@ -1,3 +1,4 @@
+import { withErrorLog } from "../lib/error-log.js";
 import { createHash } from "node:crypto";
 import { errorResponse, HttpError, json, readJson } from "../lib/http.js";
 import { nextTask, planTasks, startBlocker, TASK1, TASK2, taskPath } from "../lib/plan.js";
@@ -175,12 +176,21 @@ async function handleTask2(body, code, issued) {
   return json({ sessionId, participantId: code, taskCompleted: false, resume: await loadTask2Resume(sessionId), ...routing(issued) });
 }
 
-export async function POST(request) {
+async function handle(request) {
   try {
     const body = await readJson(request);
     const code = normalizeCode(body.code);
     assertCode(code);
     const issued = await findCode(code);
+    if (body.action === "surveyClicked") {
+      // 사후 설문 링크를 처음 누른 시각만 남깁니다.
+      await supabaseRequest(`participant_codes?code=eq.${encodeURIComponent(code)}&survey_clicked_at=is.null`, {
+        method: "PATCH",
+        prefer: "return=minimal",
+        body: { survey_clicked_at: new Date().toISOString() },
+      });
+      return json({ recorded: true });
+    }
     const requestedTask = body.taskCode ?? TASK1;
     if (requestedTask === TASK2) return await handleTask2(body, code, issued);
     if (requestedTask !== TASK1) throw new HttpError(400, "지원하지 않는 과제 코드입니다.");
@@ -189,3 +199,5 @@ export async function POST(request) {
     return errorResponse(error);
   }
 }
+
+export const POST = withErrorLog("participant", handle);

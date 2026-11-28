@@ -35,7 +35,7 @@ test("session: 같은 clientSessionId로 다시 불러도 끝난 세션을 다�
     const res = await call(sessionPOST, { clientSessionId: "client-1", participantId: "P-1", taskCode: "TASK_2_CONFLICT", conditionCode: "X" });
     assert.equal(res.status, 409);
     assert.equal(backend.db.sessions[0].status, "complete");
-    assert.equal(backend.calls.filter((c) => c.method !== "GET").length, 0);
+    assert.equal(backend.calls.filter((c) => c.method !== "GET" && c.table !== "error_logs").length, 0);
   },
 ));
 

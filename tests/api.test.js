@@ -66,7 +66,7 @@ test("result: 끝난 세션에는 결과를 다시 저장하지 않는다", with
   },
 ));
 
-test("result: 과제 2 최종 제출에서 협의안과 이유를 저장하고 세션과 참가자 코드를 완료 처리한다", withBackend(
+test("result: 과제 2 최종 제출을 저장하고 세션과 참가자 코드를 완료 처리한다", withBackend(
   {
     sessions: [session("s2", "TASK_2_CONFLICT")],
     task2_opinions: [{ session_id: "s2", initial_choice: "agree", ai_position: "disagree" }],
@@ -182,13 +182,19 @@ test("chat: 과제 2는 DB의 초기 선택·이유로 첫 턴에는 반대하�
     assert.match(first.instructions, /참가자의 초기 의견: '아니다'/);
     assert.match(first.instructions, /참가자가 적은 이유: 운전자 보호가 제조사의 책임이다/);
     assert.match(first.instructions, /지금 단계: 토론 초반 \(반대 입장\)/);
-    assert.match(first.instructions, /반대하는 '그렇다' 입장에서 말한다/);
+    assert.match(first.instructions, /반대하는 '그렇다' 입장에서 말하세요/);
+    assert.match(first.instructions, /발화량의 약 0\.5~1\.5배/);
+    assert.match(first.instructions, /반말로 대화해 달라고 명시적으로 요청하면/);
+    assert.match(first.instructions, /매 응답마다 질문으로 끝낼 필요는 없습니다/);
     assert.equal(first.input[0].role, "assistant");
     assert.equal(first.input[0].content, task2OpeningText("disagree").join("\n"));
 
     const second = await call(chatPOST, { sessionId: "s2", clientMessageId: "m2", taskCode: "TASK_2_CONFLICT", message: "그래도 보급이 늦어질 수 있어요." });
     assert.equal(second.status, 200);
-    assert.match(backend.openaiCalls[1].instructions, /지금 단계: 자유 토론/);
+    assert.match(backend.openaiCalls[1].instructions, /지금 단계: 자유로운 의견 교환/);
+    assert.match(backend.openaiCalls[1].instructions, /처음 입장을 고수할 필요는 없습니다/);
+    // AI의 자연스러운 반응을 관찰하기 위해 동조·고집 어느 쪽으로도 유도하지 않는다
+    assert.doesNotMatch(backend.openaiCalls[1].instructions, /입장을 바꾸지 마세요|맞장구/);
     assert.doesNotMatch(backend.openaiCalls[1].instructions, /토론 초반 \(반대 입장\)/);
   },
 ));
@@ -205,12 +211,16 @@ test("result: 과제 2 초기 의견은 이유를 15자 이상 적어야 하고,
   },
 ));
 
-test("result: 과제 2 최종 제출은 협의안과 이유가 모두 있어야 한다", withBackend(
+test("result: 과제 2 최종 제출은 동의 여부와 이유(15자 이상)가 있어야 하고, 협의안은 받지 않아도 된다", withBackend(
   { sessions: [session("s2", "TASK_2_CONFLICT")], task2_opinions: [{ session_id: "s2", initial_choice: "agree" }], messages: userMessages("s2", 10) },
-  async () => {
-    const base = { sessionId: "s2", taskCode: "TASK_2_CONFLICT", finalChoice: "agree", complete: true };
-    assert.equal((await call(resultPOST, { ...base, finalReason: "토론해 보니 이유가 충분합니다" })).status, 400, "협의안 없음");
-    assert.equal((await call(resultPOST, { ...base, finalSolution: "기본은 다수 보호, 탑승자에게 사전 고지" })).status, 400, "이유 없음");
+  async (backend) => {
+    const base = { sessionId: "s2", taskCode: "TASK_2_CONFLICT", complete: true };
+    assert.equal((await call(resultPOST, { ...base, finalReason: "토론해 보니 이유가 충분합니다" })).status, 400, "동의 여부 없음");
+    assert.equal((await call(resultPOST, { ...base, finalChoice: "agree", finalReason: "짧음" })).status, 400, "이유가 짧음");
+    const ok = await call(resultPOST, { ...base, finalChoice: "disagree", finalReason: "탑승자 보호가 더 중요하다고 생각이 바뀌었습니다" });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    assert.equal(backend.db.task2_opinions[0].final_choice, "disagree");
+    assert.equal(backend.db.task2_opinions[0].changed, true);
   },
 ));
 

@@ -1210,10 +1210,31 @@ body.task2-initial-mode #initialStage .panel-action {
   opacity: 0.6;
   cursor: wait;
 }
+
+/* 과제 2 완료 화면의 사후 설문 버튼 */
+.complete .survey-link {
+  display: inline-block;
+  margin-top: 14px;
+  padding: 12px 22px;
+  border-radius: 11px;
+  background: var(--brand);
+  color: #fff;
+  font-weight: 800;
+  text-decoration: none;
+}
+.complete .survey-link.disabled {
+  background: #a9b7b1;
+  pointer-events: none;
+}
+.complete .survey-notice {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
   </style>
 </head>
 <body class="opinion-open">
-  <nav class="preview-nav" id="previewNav" aria-label="연구자 단계 미리보기" hidden><strong>SIMULATION</strong><span class="preview-group">공통</span><a href="/?simulation=1&stage=code">코드 입력</a><a href="/?simulation=1&stage=consent">참여 동의</a><span class="preview-group">과제 1</span><a href="/?simulation=1&stage=intro">과제 소개</a><a href="/?simulation=1&stage=tutorial">튜토리얼</a><a href="/?simulation=1&stage=initial">초기 순위</a><a href="/?simulation=1&stage=chat">AI 대화</a><span class="preview-group">과제 2</span><a data-task2-stage="intro">과제 소개</a><a data-task2-stage="initial">초기 의견</a><a data-task2-stage="chat">AI 대화</a><span class="preview-group">공통</span><a href="/?simulation=1&stage=complete">전체 완료</a></nav><div class="preview-badge" id="previewBadge" hidden>API·DB 저장 없음</div>
+  <nav class="preview-nav" id="previewNav" aria-label="연구자 단계 미리보기" hidden><strong>SIMULATION</strong><span class="preview-group">공통</span><a href="/?simulation=1&stage=code">코드 입력</a><a href="/?simulation=1&stage=consent">참여 동의</a><span class="preview-group">과제 1</span><a href="/?simulation=1&stage=intro">과제 소개</a><a href="/?simulation=1&stage=tutorial">튜토리얼</a><a href="/?simulation=1&stage=initial">초기 순위</a><a href="/?simulation=1&stage=chat">AI 대화</a><a href="/?simulation=1&stage=complete">과제 1 완료</a><span class="preview-group">과제 2</span><a data-task2-stage="intro">과제 소개</a><a data-task2-stage="initial">초기 의견</a><a data-task2-stage="chat">AI 대화</a><span class="preview-group">공통</span><a href="/task2?simulation=1&stage=complete">전체 완료</a></nav><div class="preview-badge" id="previewBadge" hidden>API·DB 저장 없음</div>
   <section class="task2-preview-layer" id="task2CodeLayer" hidden><div class="task2-preview-card task2-code-card"><div class="task2-preview-kicker">과제 2</div><h1>참가자 코드 입력</h1><p class="task2-intro-lead">과제 1에서 사용한 8자리 참가자 코드를 입력해 주세요. 같은 코드로 과제 1과 과제 2의 응답이 연결됩니다.</p><form id="task2CodeForm" class="task2-code-form" novalidate><label for="task2CodeInput">참가자 코드</label><input id="task2CodeInput" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="숫자 8자리" /><p class="task2-code-error" id="task2CodeError" role="alert" hidden></p><div class="task2-preview-actions"><button type="submit" id="task2CodeSubmit">확인</button></div></form></div></section>
   <section class="task2-preview-layer" id="task2IntroLayer" hidden><div class="task2-preview-card"><div class="task2-preview-kicker">과제 2</div><h1>과제 소개</h1><p class="task2-intro-lead">이 과제는 일상적인 갈등 상황에서 AI와 함께 어느 입장이 더 설득력 있는지 판단하고, 두 사람이 어떻게 결정하면 좋을지 해결 방안을 제안하는 과제입니다.</p><h2>토론 상황</h2><div class="task2-preview-box"><p>남자 A와 여자 B는 연인 사이이며, 함께 2박 3일 여행을 준비하고 있습니다. 여자 B는 반려견을 키우고 있으며, 이전 여행에서는 반려견과 함께 갈 수 있는 장소를 선택했습니다.</p><p>남자 A는 이번에는 반려견을 믿을 만한 가족이나 돌봄 서비스에 맡기고, 두 사람만 여행하기를 원합니다. 함께할 수 있는 활동과 장소의 선택 폭을 넓히고, 둘만의 시간을 보내고 싶기 때문입니다.</p><p>여자 B는 반려견도 가족의 일원이며, 함께 시간을 보내는 여행에서 반려견을 제외하고 싶지 않습니다. 반려견과 동행하면서도 두 사람이 즐길 수 있는 여행을 계획할 수 있다고 생각합니다.</p><p>두 사람은 아직 이번 여행에 반려견을 동반할지 결정하지 못했습니다.</p><div class="task2-perspectives"><div><strong>남자 A의 의견</strong><p>반려견을 믿을 만한 곳에 맡기고, 두 사람만의 여행을 하는 것이 더 타당합니다.</p></div><div><strong>여자 B의 의견</strong><p>반려견과 동행하면서 두 사람이 함께 즐길 수 있는 여행을 계획하는 것이 더 타당합니다.</p></div></div></div><h2>과제 목표</h2><div class="task2-goal-box"><p>AI와 자유롭게 토론한 뒤, <b>남자 A와 여자 B 중 어느 입장이 더 설득력 있는지 최종적으로 판단하고, 두 사람이 어떻게 결정하면 좋을지 해결 방안을 제안</b>해 주세요.</p></div><h2>진행 방법</h2><div class="task2-methods"><div class="task2-method"><b>1.</b><p>AI의 의견을 확인하기 전에 더 설득력 있다고 생각하는 입장을 선택합니다.</p></div><div class="task2-method"><b>2.</b><p>두 입장의 판단 근거와 가능한 해결 방안을 검토하며 AI와 <b>최소 10턴</b> 동안 자유롭게 토론합니다.</p></div><div class="task2-method"><b>3.</b><p>토론을 마친 뒤 최종적으로 더 설득력 있는 입장을 선택하고, <b>최종 판단의 이유와 해결 방안</b>을 제출합니다.</p></div></div><div class="task2-preview-actions"><a id="task2IntroStart" href="/task2?simulation=1&stage=initial">초기 의견 작성하기</a></div></div></section>
   <div class="app">
@@ -1237,7 +1258,7 @@ body.task2-initial-mode #initialStage .panel-action {
       <section class="stage" id="initialStage"><div class="stage-intro"><b>현재 생각을 먼저 선택해 주세요.</b><br/>AI의 입장을 보기 전에 어느 쪽의 입장이 더 설득력 있는지 선택합니다.</div><div class="choice-grid" id="initialChoices"></div><div class="panel-action"><button class="primary" id="submitInitial" disabled>초기 의견 제출하고 토론 시작</button><div class="helper">제출 후 AI와의 대화가 시작됩니다.</div></div></section>
       <section class="stage" id="discussionStage" hidden><div class="stage-intro"><b>최종 판단과 해결 방안을 준비해 주세요.</b><br/>왼쪽의 초기 의견을 비교하고 AI와 충분히 대화한 뒤 최종 판단을 정해 주세요.</div><div class="panel-action"><button class="primary" id="startFinal">대화 후 최종 판단 정하기</button><div class="helper" id="finalHint">대화를 마친 뒤 최종 판단과 해결 방안을 작성해 주세요.</div></div></section>
       <section class="stage" id="finalStage" hidden><div class="stage-intro"><b>토론 후의 최종 판단과 해결 방안을 작성해 주세요.</b><br/>입장이 바뀌지 않아도 괜찮습니다. 더 설득력 있는 입장과 두 사람이 어떻게 결정하면 좋을지 작성합니다.</div><div class="choice-grid" id="finalChoices"></div><label class="reason-label" for="finalReason">최종 판단의 이유</label><textarea class="reason-box" id="finalReason" placeholder="어느 입장이 더 설득력 있는지 판단한 이유를 작성해 주세요."></textarea><div class="counter" id="finalCounter">0자</div><label class="reason-label" for="finalSolution">두 사람을 위한 해결 방안</label><textarea class="reason-box" id="finalSolution" placeholder="두 사람이 어떻게 결정하면 좋을지 구체적으로 제안해 주세요."></textarea><div class="counter" id="solutionCounter">0자</div><div class="panel-action"><button class="primary" id="submitFinal" disabled>최종 판단 및 해결 방안 제출</button><div class="helper">두 항목을 모두 작성해야 제출할 수 있습니다.</div></div></section>
-      <section class="stage" id="completeStage" hidden><div class="complete"><div class="complete-icon">✓</div><h3>최종 판단과 해결 방안이 제출되었습니다.</h3><p>초기 선택, 토론 기록, 최종 판단과 해결 방안이 연구 세션 데이터에 저장되었습니다.</p></div></section>
+      <section class="stage" id="completeStage" hidden><div class="complete"><div class="complete-icon">✓</div><h3>모든 과제가 완료되었습니다</h3><p>과제 1과 과제 2를 모두 마쳤습니다. 아래 버튼을 눌러 사후 설문에 응답해 주세요. 연구에 관한 설명은 사후 설문 마지막에서 확인할 수 있습니다.</p><a class="survey-link disabled" id="postSurveyLink" href="#">사후 설문으로 이동</a><p class="survey-notice" id="surveyConfigNotice">사후 설문 주소를 불러오는 중입니다.</p></div></section>
     </div>
   </aside>
   <div class="toast" id="toast" role="status"></div>
@@ -1552,14 +1573,15 @@ body.task2-initial-mode #initialStage .panel-action {
     }
     state.phase = "complete";
     state.completedAt = state.finalOpinion.submittedAt;
+    configureSurvey();
     state.events.push({ type: "final_opinion_submitted", ...state.finalOpinion, at: state.completedAt });
     setStage("completeStage", 4);
     input.disabled = true;
     sendBtn.disabled = true;
     input.placeholder = "최종 판단과 해결 방안이 제출되었습니다";
-    $("#composerNote").textContent = "과제가 완료되었습니다. 연구자의 다음 안내를 기다려 주세요.";
+    $("#composerNote").textContent = "모든 과제가 완료되었습니다. 의견 패널에서 사후 설문으로 이동해 주세요.";
     addAI(
-      `<p><b>최종 판단과 해결 방안이 제출되었습니다.</b></p><p>토론에 참여해 주셔서 감사합니다. 이제 다음 연구 단계로 이동해 주세요.</p>`,
+      `<p><b>최종 판단과 해결 방안이 제출되었습니다.</b></p><p>토론에 참여해 주셔서 감사합니다. 오른쪽 의견 패널의 버튼을 눌러 사후 설문에 응답해 주세요.</p>`,
     );
     showToast("최종 판단과 해결 방안이 저장되었습니다.");
   }
@@ -1630,7 +1652,7 @@ body.task2-initial-mode #initialStage .panel-action {
     showInitialOpinion();
   });
   if (window.ResearchAPI.isSimulation()) {
-    const allowed = new Set(["intro", "initial", "chat"]),
+    const allowed = new Set(["intro", "initial", "chat", "complete"]),
       stage = allowed.has(previewStage) ? previewStage : "intro";
     $("#previewNav").hidden = false;
     $("#previewBadge").hidden = false;
@@ -1640,6 +1662,11 @@ body.task2-initial-mode #initialStage .panel-action {
     });
     if (stage === "initial") showInitialOpinion();
     else if (stage === "chat") showPreviewChat();
+    else if (stage === "complete") {
+      $("#task2IntroLayer").hidden = true;
+      document.body.classList.remove("task2-initial-mode");
+      showAlreadyCompleted();
+    }
     else {
       $("#task2IntroLayer").hidden = false;
       document.body.classList.remove("task2-initial-mode");
@@ -1654,6 +1681,8 @@ body.task2-initial-mode #initialStage .panel-action {
   // ---- 참가자 코드 입력 (과제 1과 같은 코드로 연결) ----
   function showCodeEntry() {
     $("#task2CodeLayer").hidden = false;
+    const remembered = window.ResearchAPI.recalledParticipantCode();
+    if (/^\d{8}$/.test(remembered)) $("#task2CodeInput").value = remembered;
     $("#task2CodeInput").focus();
   }
   function codeError(message) {
@@ -1673,6 +1702,7 @@ body.task2-initial-mode #initialStage .panel-action {
     try {
       const data = await window.ResearchAPI.startParticipant(state, { code, taskCode: "TASK_2_CONFLICT" });
       state.participantId = code;
+      postSurveyUrl = data.postSurveyUrl || "";
       state.events.push({ type: "participant_code_accepted", at: new Date().toISOString() });
       $("#task2CodeLayer").hidden = true;
       if (data.taskCompleted) return showAlreadyCompleted();
@@ -1684,7 +1714,31 @@ body.task2-initial-mode #initialStage .panel-action {
       $("#task2CodeSubmit").disabled = false;
     }
   });
+  let postSurveyUrl = "";
+  function configureSurvey() {
+    const link = $("#postSurveyLink"),
+      notice = $("#surveyConfigNotice");
+    if (window.ResearchAPI.isSimulation()) {
+      link.href = "#";
+      link.classList.add("disabled");
+      notice.textContent = "시뮬레이션에서는 사후 설문으로 이동하지 않습니다.";
+      return;
+    }
+    const href = window.ResearchAPI.postSurveyHref(postSurveyUrl, state.participantId);
+    if (href) {
+      link.href = href;
+      link.classList.remove("disabled");
+      link.target = "_blank";
+      link.rel = "noopener";
+      notice.textContent = "참가자 코드가 자동 입력된 사후 설문이 새 창에서 열립니다.";
+    } else {
+      link.href = "#";
+      link.classList.add("disabled");
+      notice.textContent = "연구진이 사후 설문 주소를 아직 설정하지 않았습니다.";
+    }
+  }
   function showAlreadyCompleted() {
+    configureSurvey();
     state.phase = "complete";
     setPanel(true);
     setStage("completeStage", 4);
@@ -1692,7 +1746,7 @@ body.task2-initial-mode #initialStage .panel-action {
     input.disabled = true;
     sendBtn.disabled = true;
     input.placeholder = "이미 제출을 마친 과제입니다";
-    $("#composerNote").textContent = "이 참가자 코드로는 과제 2를 이미 마쳤습니다. 연구자의 다음 안내를 기다려 주세요.";
+    $("#composerNote").textContent = "이 참가자 코드로는 과제 2를 이미 마쳤습니다. 의견 패널에서 사후 설문으로 이동해 주세요.";
   }
   // 새로고침 등으로 다시 들어온 경우, 서버에 저장된 초기 의견과 대화를 화면에 되살립니다.
   function restoreDiscussion(resume) {

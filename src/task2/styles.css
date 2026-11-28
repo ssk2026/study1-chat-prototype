@@ -1201,3 +1201,24 @@ body.task2-initial-mode #initialStage .panel-action {
   opacity: 0.6;
   cursor: wait;
 }
+
+/* 과제 2 완료 화면의 사후 설문 버튼 */
+.complete .survey-link {
+  display: inline-block;
+  margin-top: 14px;
+  padding: 12px 22px;
+  border-radius: 11px;
+  background: var(--brand);
+  color: #fff;
+  font-weight: 800;
+  text-decoration: none;
+}
+.complete .survey-link.disabled {
+  background: #a9b7b1;
+  pointer-events: none;
+}
+.complete .survey-notice {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}

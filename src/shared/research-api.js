@@ -149,7 +149,32 @@
     });
   }
 
+  // 사후 설문(구글 폼) 주소에 참가자 코드를 자동 입력합니다. 과제 1·2가 같은 규칙을 씁니다.
+  const POST_SURVEY_CODE_ENTRY = "entry.1486052213";
+  function postSurveyHref(baseUrl, code) {
+    if (!baseUrl) return "";
+    try {
+      const url = new URL(baseUrl);
+      url.searchParams.set(POST_SURVEY_CODE_ENTRY, /^\d{8}$/.test(String(code)) ? String(code) : "11111111");
+      return url.toString();
+    } catch {
+      return baseUrl;
+    }
+  }
+
+  // 과제 1을 마친 참가자 코드를 과제 2 화면에 미리 채워 넣기 위해 같은 탭에 잠시 보관합니다.
+  const HANDOFF_KEY = "study1.participantCode";
+  function rememberParticipantCode(code) {
+    try { sessionStorage.setItem(HANDOFF_KEY, String(code)); } catch {}
+  }
+  function recalledParticipantCode() {
+    try { return sessionStorage.getItem(HANDOFF_KEY) || ""; } catch { return ""; }
+  }
+
   window.ResearchAPI = {
+    postSurveyHref,
+    rememberParticipantCode,
+    recalledParticipantCode,
     isSimulation: () => simulation,
     ensureSession,
     publicConfig,

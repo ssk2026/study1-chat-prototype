@@ -229,6 +229,17 @@ test("participant: 과제 2 시작 시 같은 코드로 과제 2 세션을 만�
   },
 ));
 
+test("participant: 과제 1을 마치지 않은 코드는 과제 2를 시작할 수 없다", withBackend(
+  { participant_codes: [issuedCode({ status: "started" })], sessions: [session("s1", "TASK_1_DESERT")] },
+  async (backend) => {
+    const res = await call(participantPOST, { action: "start", code: "90000001", taskCode: "TASK_2_CONFLICT" });
+    assert.equal(res.status, 409);
+    assert.match(res.body.error, /과제 1을 먼저 마쳐 주세요/);
+    assert.equal(backend.db.sessions.filter((s) => s.task_code === "TASK_2_CONFLICT").length, 0);
+    assert.equal(backend.db.participant_codes[0].task2_session_id, null);
+  },
+));
+
 test("participant: 동의 기록이 없으면 과제 2를 시작할 수 없다", withBackend(
   { participant_codes: [issuedCode({ consented_at: null, status: "issued", session_id: null })] },
   async (backend) => {

@@ -874,40 +874,19 @@
     event("tutorial_completed");
     showStageGate("initial");
   }
-  function participantSurveyUrl() {
-    if (!postSurveyUrl) return "";
-    try {
-      const url = new URL(postSurveyUrl),
-        actualCode = /^\d{8}$/.test(String(state.participantId || participantCode))
-          ? String(state.participantId || participantCode)
-          : "11111111";
-      url.searchParams.set(postSurveyCodeEntry, actualCode);
-      return url.toString();
-    } catch {
-      return postSurveyUrl;
-    }
-  }
+  // 과제 1 완료 화면: 사후 설문 대신 과제 2로 안내합니다 (사후 설문은 과제 2 완료 후).
   function configureSurvey() {
-    const link = $("#postSurveyLink"),
+    const link = $("#goTask2Link"),
       notice = $("#surveyConfigNotice");
-    if (window.ResearchAPI.isSimulation() && previewStage === "complete") {
-      link.href = "#";
-      link.classList.add("disabled");
-      notice.textContent = "시뮬레이션에서는 사후 설문으로 이동하지 않습니다.";
+    if (window.ResearchAPI.isSimulation()) {
+      link.href = "/task2?simulation=1&stage=intro";
+      notice.textContent = "시뮬레이션에서는 참가자 코드 없이 과제 2 미리보기로 이동합니다.";
       return;
     }
-    const surveyHref = participantSurveyUrl();
-    if (surveyHref) {
-      link.href = surveyHref;
-      link.classList.remove("disabled");
-      link.target = "_blank";
-      link.rel = "noopener";
-      notice.textContent = "참가자 코드가 자동 입력된 사후 설문이 새 창에서 열립니다.";
-    } else {
-      link.href = "#";
-      link.classList.add("disabled");
-      notice.textContent = "연구진이 사후 설문 주소를 아직 설정하지 않았습니다.";
-    }
+    const code = String(state.participantId || participantCode);
+    window.ResearchAPI.rememberParticipantCode(code);
+    link.href = "/task2";
+    notice.textContent = "참가자 코드가 과제 2 화면에 자동으로 입력됩니다.";
   }
   function renderRestoredMessages(saved) {
     messages.innerHTML = "";
@@ -1095,10 +1074,6 @@
     if (stage === "complete") {
       setPhase("complete");
       configureSurvey();
-      $("#completeStage h3").textContent = "전체 과제가 완료되었습니다";
-      $("#completeStage>div>p").textContent =
-        "TASK 1과 TASK 2를 모두 마쳤습니다. 실제 참여에서는 아래 버튼을 눌러 사후 설문과 연구 설명으로 이동합니다.";
-      $("#surveyConfigNotice").textContent = "시뮬레이션에서는 사후 설문으로 이동하지 않습니다.";
       input.disabled = true;
       sendBtn.disabled = true;
       return;

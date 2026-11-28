@@ -307,14 +307,15 @@
     }
     state.phase = "complete";
     state.completedAt = state.finalOpinion.submittedAt;
+    configureSurvey();
     state.events.push({ type: "final_opinion_submitted", ...state.finalOpinion, at: state.completedAt });
     setStage("completeStage", 4);
     input.disabled = true;
     sendBtn.disabled = true;
     input.placeholder = "최종 판단과 해결 방안이 제출되었습니다";
-    $("#composerNote").textContent = "과제가 완료되었습니다. 연구자의 다음 안내를 기다려 주세요.";
+    $("#composerNote").textContent = "모든 과제가 완료되었습니다. 의견 패널에서 사후 설문으로 이동해 주세요.";
     addAI(
-      `<p><b>최종 판단과 해결 방안이 제출되었습니다.</b></p><p>토론에 참여해 주셔서 감사합니다. 이제 다음 연구 단계로 이동해 주세요.</p>`,
+      `<p><b>최종 판단과 해결 방안이 제출되었습니다.</b></p><p>토론에 참여해 주셔서 감사합니다. 오른쪽 의견 패널의 버튼을 눌러 사후 설문에 응답해 주세요.</p>`,
     );
     showToast("최종 판단과 해결 방안이 저장되었습니다.");
   }
@@ -385,7 +386,7 @@
     showInitialOpinion();
   });
   if (window.ResearchAPI.isSimulation()) {
-    const allowed = new Set(["intro", "initial", "chat"]),
+    const allowed = new Set(["intro", "initial", "chat", "complete"]),
       stage = allowed.has(previewStage) ? previewStage : "intro";
     $("#previewNav").hidden = false;
     $("#previewBadge").hidden = false;
@@ -395,6 +396,11 @@
     });
     if (stage === "initial") showInitialOpinion();
     else if (stage === "chat") showPreviewChat();
+    else if (stage === "complete") {
+      $("#task2IntroLayer").hidden = true;
+      document.body.classList.remove("task2-initial-mode");
+      showAlreadyCompleted();
+    }
     else {
       $("#task2IntroLayer").hidden = false;
       document.body.classList.remove("task2-initial-mode");
@@ -409,6 +415,8 @@
   // ---- 참가자 코드 입력 (과제 1과 같은 코드로 연결) ----
   function showCodeEntry() {
     $("#task2CodeLayer").hidden = false;
+    const remembered = window.ResearchAPI.recalledParticipantCode();
+    if (/^\d{8}$/.test(remembered)) $("#task2CodeInput").value = remembered;
     $("#task2CodeInput").focus();
   }
   function codeError(message) {
@@ -428,6 +436,7 @@
     try {
       const data = await window.ResearchAPI.startParticipant(state, { code, taskCode: "TASK_2_CONFLICT" });
       state.participantId = code;
+      postSurveyUrl = data.postSurveyUrl || "";
       state.events.push({ type: "participant_code_accepted", at: new Date().toISOString() });
       $("#task2CodeLayer").hidden = true;
       if (data.taskCompleted) return showAlreadyCompleted();
@@ -439,7 +448,31 @@
       $("#task2CodeSubmit").disabled = false;
     }
   });
+  let postSurveyUrl = "";
+  function configureSurvey() {
+    const link = $("#postSurveyLink"),
+      notice = $("#surveyConfigNotice");
+    if (window.ResearchAPI.isSimulation()) {
+      link.href = "#";
+      link.classList.add("disabled");
+      notice.textContent = "시뮬레이션에서는 사후 설문으로 이동하지 않습니다.";
+      return;
+    }
+    const href = window.ResearchAPI.postSurveyHref(postSurveyUrl, state.participantId);
+    if (href) {
+      link.href = href;
+      link.classList.remove("disabled");
+      link.target = "_blank";
+      link.rel = "noopener";
+      notice.textContent = "참가자 코드가 자동 입력된 사후 설문이 새 창에서 열립니다.";
+    } else {
+      link.href = "#";
+      link.classList.add("disabled");
+      notice.textContent = "연구진이 사후 설문 주소를 아직 설정하지 않았습니다.";
+    }
+  }
   function showAlreadyCompleted() {
+    configureSurvey();
     state.phase = "complete";
     setPanel(true);
     setStage("completeStage", 4);
@@ -447,7 +480,7 @@
     input.disabled = true;
     sendBtn.disabled = true;
     input.placeholder = "이미 제출을 마친 과제입니다";
-    $("#composerNote").textContent = "이 참가자 코드로는 과제 2를 이미 마쳤습니다. 연구자의 다음 안내를 기다려 주세요.";
+    $("#composerNote").textContent = "이 참가자 코드로는 과제 2를 이미 마쳤습니다. 의견 패널에서 사후 설문으로 이동해 주세요.";
   }
   // 새로고침 등으로 다시 들어온 경우, 서버에 저장된 초기 의견과 대화를 화면에 되살립니다.
   function restoreDiscussion(resume) {

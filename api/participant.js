@@ -57,15 +57,15 @@ async function loadTask2Resume(sessionId) {
 }
 
 // 과제 2: 과제 1과 같은 참가자 코드로 별도의 과제 2 세션을 만들거나 이어서 엽니다.
-// 연구 참여 동의는 과제 1에서 받은 것을 그대로 씁니다.
 async function handleTask2(body, code, issued) {
   const taskCompleted = issued.task2_status === "task_completed";
   if (body.action === "validate") {
-    return json({ valid: true, consentRequired: false, consentMissing: !issued.consented_at, resumeAvailable: Boolean(issued.task2_session_id), taskCompleted });
+    return json({ valid: true, consentRequired: false, task1Completed: issued.status === "task_completed", resumeAvailable: Boolean(issued.task2_session_id), taskCompleted });
   }
   if (body.action !== "start") throw new HttpError(400, "요청 형식이 올바르지 않습니다.");
-  if (!issued.consented_at) throw new HttpError(409, "연구 참여 동의 기록이 없습니다. 과제 1에서 동의 절차를 먼저 진행해 주세요.");
-  if (taskCompleted) return json({ sessionId: issued.task2_session_id, participantId: code, taskCompleted: true, resume: null });
+  // 과제 2는 과제 1을 마친 참가자 코드에만 열립니다. 동의는 과제 1에서 받은 것을 씁니다.
+  if (issued.status !== "task_completed" || !issued.consented_at) throw new HttpError(409, "과제 1을 먼저 마쳐 주세요. 과제 1을 완료한 참가자 코드로만 과제 2를 시작할 수 있습니다.");
+  if (taskCompleted) return json({ sessionId: issued.task2_session_id, participantId: code, taskCompleted: true, resume: null, postSurveyUrl: process.env.POST_SURVEY_URL || "" });
 
   const now = new Date().toISOString();
   let sessionId = issued.task2_session_id;
@@ -104,7 +104,7 @@ async function handleTask2(body, code, issued) {
     prefer: "return=minimal",
     body: { task2_session_id: sessionId, task2_status: "started", task2_started_at: issued.task2_started_at || now, task2_last_seen_at: now },
   });
-  return json({ sessionId, participantId: code, taskCompleted: false, resume: await loadTask2Resume(sessionId) });
+  return json({ sessionId, participantId: code, taskCompleted: false, resume: await loadTask2Resume(sessionId), postSurveyUrl: process.env.POST_SURVEY_URL || "" });
 }
 
 export async function POST(request) {

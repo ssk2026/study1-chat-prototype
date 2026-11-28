@@ -1240,8 +1240,8 @@ a.btn.primary {
         ["AI 입장", CHOICE_LABELS[op?.ai_position] ?? ""],
         ["최종 선택", CHOICE_LABELS[op?.final_choice] ?? ""],
         ["입장 변경", op?.changed == null ? "" : op.changed ? "예" : "아니오"],
-        ["최종 협의안", op?.final_solution ?? ""],
-        ["협의안의 이유", op?.final_reason ?? ""],
+        ["최종 판단의 이유", op?.final_reason ?? ""],
+        ...(op?.final_solution ? [["최종 협의안 (이전 버전)", op.final_solution]] : []),
       ])}</section>
       <section class="section"><h3>과제 2 · 대화 (${t2.messages.length}개)</h3>${chatHTML(t2.messages)}</section>`;
   }
@@ -1335,8 +1335,8 @@ a.btn.primary {
         과제2_AI입장: CHOICE_LABELS[o.ai_position] ?? "",
         과제2_최종선택: CHOICE_LABELS[o.final_choice] ?? "",
         과제2_입장변경: o.changed == null ? "" : o.changed ? "예" : "아니오",
-        과제2_최종협의안: o.final_solution ?? "",
-        과제2_협의안이유: o.final_reason ?? "",
+        과제2_최종이유: o.final_reason ?? "",
+        과제2_협의안_이전버전: o.final_solution ?? "",
         사후설문_이동: kst(s.survey.clickedAt),
         사후설문_완료: kst(s.survey.completedAt),
         사후설문_완료방식: SURVEY_SOURCES[s.survey.source] ?? "",

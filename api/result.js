@@ -87,8 +87,7 @@ async function saveTask2(sessionId, body) {
   if (body.complete) {
     if (!initialChoice) throw new HttpError(409, "초기 의견을 먼저 제출해 주세요.");
     if (!body.finalChoice) throw new HttpError(400, "최종 선택이 필요합니다.");
-    if ((finalSolution ?? "").length < MIN_REASON_LENGTH) throw new HttpError(400, `최종 협의안을 ${MIN_REASON_LENGTH}자 이상 작성해 주세요.`);
-    if ((finalReason ?? "").length < MIN_REASON_LENGTH) throw new HttpError(400, `협의안의 이유를 ${MIN_REASON_LENGTH}자 이상 작성해 주세요.`);
+    if ((finalReason ?? "").length < MIN_REASON_LENGTH) throw new HttpError(400, `최종 판단의 이유를 ${MIN_REASON_LENGTH}자 이상 작성해 주세요.`);
     await assertMinimumTurns(sessionId);
   }
 

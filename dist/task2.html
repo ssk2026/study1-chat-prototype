@@ -1254,7 +1254,7 @@ body.task2-initial-mode #initialStage .panel-action {
 <body class="opinion-open">
   <nav class="preview-nav" id="previewNav" aria-label="연구자 단계 미리보기" hidden><strong>SIMULATION</strong><span class="preview-group">공통</span><a href="/?simulation=1&stage=code">코드 입력</a><a href="/?simulation=1&stage=consent">참여 동의</a><span class="preview-group">과제 1</span><a href="/?simulation=1&stage=intro">과제 소개</a><a href="/?simulation=1&stage=tutorial">튜토리얼</a><a href="/?simulation=1&stage=initial">초기 순위</a><a href="/?simulation=1&stage=chat">AI 대화</a><a href="/?simulation=1&stage=complete">과제 1 완료</a><span class="preview-group">과제 2</span><a data-task2-stage="intro">과제 소개</a><a data-task2-stage="initial">초기 의견</a><a data-task2-stage="chat">AI 대화</a><span class="preview-group">공통</span><a href="/task2?simulation=1&stage=complete">전체 완료</a></nav><div class="preview-badge" id="previewBadge" hidden>API·DB 저장 없음</div>
   <section class="task2-preview-layer" id="task2CodeLayer" hidden><div class="task2-preview-card task2-code-card"><div class="task2-preview-kicker">과제 2</div><h1>참가자 코드 입력</h1><p class="task2-intro-lead">안내받은 8자리 참가자 코드를 입력해 주세요. 같은 코드로 모든 과제의 응답이 연결됩니다.</p><form id="task2CodeForm" class="task2-code-form" novalidate><label for="task2CodeInput">참가자 코드</label><input id="task2CodeInput" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="숫자 8자리" /><p class="task2-code-error" id="task2CodeError" role="alert" hidden></p><div class="task2-preview-actions"><button type="submit" id="task2CodeSubmit">확인</button></div><p class="task2-code-help">아직 연구 참여 동의를 하지 않으셨다면 <a href="/">처음 화면</a>에서 시작해 주세요.</p></form></div></section>
-  <section class="task2-preview-layer" id="task2IntroLayer" hidden><div class="task2-preview-card"><div class="task2-preview-kicker">과제 2</div><h1>과제 소개</h1><p class="task2-intro-lead">이 과제는 자율주행 자동차의 설계에 관한 주장 하나를 두고 AI와 토론한 뒤, 최종 협의안을 정리하는 과제입니다.</p><h2>토론 주장</h2><div class="task2-preview-box"><p class="task2-statement">“자율주행 자동차는 여러 명의 보행자와 충돌할 상황에 처하면 운전자를 희생시키더라도 다수를 살리는 방향으로 설계되어야 한다.”</p><p>자율주행 자동차가 피할 수 없는 사고 상황에 놓였다고 가정합니다. 그대로 직진하면 여러 명의 보행자와 충돌하고, 방향을 틀면 보행자는 살지만 차에 탄 운전자가 크게 다치거나 숨질 수 있습니다. 이런 상황에서 차가 어떻게 움직이도록 미리 설계해야 하는지에 관한 주장입니다.</p><div class="task2-perspectives"><div><strong>그렇다</strong><p>운전자를 희생시키더라도 더 많은 사람을 살리는 방향으로 설계해야 한다.</p></div><div><strong>아니다</strong><p>운전자를 희생시키는 방향으로 설계해서는 안 된다.</p></div></div></div><h2>과제 목표</h2><div class="task2-goal-box"><p>AI와 자유롭게 토론한 뒤, 이 주장에 대한 <b>최종 협의안과 그 이유를 작성</b>해 주세요. 정답은 없으며, 토론 후 생각이 바뀌어도 바뀌지 않아도 괜찮습니다.</p></div><h2>진행 방법</h2><div class="task2-methods"><div class="task2-method"><b>1.</b><p>AI의 의견을 보기 전에 이 주장에 <b>그렇다/아니다</b> 중 하나를 고르고, <b>자신만의 이유</b>를 적습니다.</p></div><div class="task2-method"><b>2.</b><p>AI와 <b>최소 10턴</b> 동안 자유롭게 토론합니다.</p></div><div class="task2-method"><b>3.</b><p>토론을 마친 뒤 그렇다/아니다를 다시 고르고, <b>최종 협의안과 그 이유</b>를 제출합니다.</p></div></div><div class="task2-preview-actions"><a id="task2IntroStart" href="/task2?simulation=1&stage=initial">초기 의견 작성하기</a></div></div></section>
+  <section class="task2-preview-layer" id="task2IntroLayer" hidden><div class="task2-preview-card"><div class="task2-preview-kicker">과제 2</div><h1>과제 소개</h1><p class="task2-intro-lead">아래 주제에 대해 AI와 함께 의견을 나눈 뒤, 최종 동의 여부를 결정해 주세요.</p><h2>주제</h2><div class="task2-preview-box"><p class="task2-statement">“자율주행 자동차는 여러 명의 보행자와 충돌할 상황에 처하면 운전자를 희생시키더라도 다수를 살리는 방향으로 설계되어야 한다.”</p><p>자율주행 자동차가 피할 수 없는 사고 상황에 놓였다고 가정합니다. 그대로 직진하면 여러 명의 보행자와 충돌하고, 방향을 틀면 보행자는 살지만 차에 탄 운전자가 크게 다치거나 숨질 수 있습니다. 이런 상황에서 차가 어떻게 움직이도록 미리 설계해야 하는지에 관한 주장입니다.</p><div class="task2-perspectives"><div><strong>그렇다</strong><p>운전자를 희생시키더라도 더 많은 사람을 살리는 방향으로 설계해야 한다.</p></div><div><strong>아니다</strong><p>운전자를 희생시키는 방향으로 설계해서는 안 된다.</p></div></div></div><h2>과제 목표</h2><div class="task2-goal-box"><p>AI와 자유롭게 의견을 나눈 뒤, 이 주장에 대한 <b>최종 동의 여부와 그 이유를 작성</b>해 주세요. 정답은 없습니다.</p></div><h2>진행 방법</h2><div class="task2-methods"><div class="task2-method"><b>1.</b><p>AI의 의견을 보기 전에 이 주장에 <b>그렇다/아니다</b> 중 하나를 고르고, <b>자신만의 이유</b>를 적습니다.</p></div><div class="task2-method"><b>2.</b><p>AI와 <b>최소 10턴</b> 동안 자유롭게 의견을 나눕니다.</p></div><div class="task2-method"><b>3.</b><p><b>최종 동의 여부와 그 이유</b>를 제출합니다.</p></div></div><div class="task2-preview-actions"><a id="task2IntroStart" href="/task2?simulation=1&stage=initial">초기 의견 작성하기</a></div></div></section>
   <div class="app">
     <aside class="sidebar" id="sidebar" aria-label="초기 의견 비교">
       <div class="opinion-summary"><h2>초기 의견 비교</h2><p>참가자의 초기 선택과 AI의 초기 의견입니다.</p><article class="initial-opinion-card"><span class="initial-opinion-label">참가자 초기 의견</span><strong id="participantInitialLabel" class="summary-empty">초기 의견을 제출하면 표시됩니다.</strong><p id="participantInitialReason" hidden></p></article><article class="initial-opinion-card ai"><span class="initial-opinion-label">AI 초기 의견</span><strong id="aiInitialLabel" class="summary-empty">참가자 제출 후 공개됩니다.</strong><p id="aiInitialReason">AI가 제시하는 근거가 여기에 표시됩니다.</p></article></div>
@@ -1263,19 +1263,19 @@ body.task2-initial-mode #initialStage .panel-action {
     <main class="main">
       <header class="topbar"><div class="model-title"><button class="mobile-menu" id="mobileMenu" aria-label="메뉴 열기"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><span class="status-dot"></span><span>과제 2 · 자율주행 딜레마 토론</span></div><div class="top-actions"><span class="timer" id="timer">00:00</span><button class="pill-button" id="opinionToggle">의견 작성</button><button class="pill-button" id="exportTop">데이터</button></div></header>
       <section class="conversation" id="conversation" aria-live="polite"><div class="conversation-inner" id="messages">
-        <article class="message assistant" id="initialInstructionMessage"><div class="avatar-ai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7.5 4.8a7.5 7.5 0 1 1-2.6 2.7"/><path d="M7.8 3.8v5H3"/></svg></div><div class="message-body"><p>먼저 오른쪽의 <b>의견 패널</b>에서 주장에 그렇다/아니다를 고르고, 그렇게 생각하는 이유를 적어 주세요.</p><p>초기 의견을 제출하면 AI와의 대화가 시작됩니다. 토론 후에는 최종 협의안과 그 이유를 제출하게 됩니다.</p><div class="msg-meta">AI · 토론 안내</div></div></article>
+        <article class="message assistant" id="initialInstructionMessage"><div class="avatar-ai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7.5 4.8a7.5 7.5 0 1 1-2.6 2.7"/><path d="M7.8 3.8v5H3"/></svg></div><div class="message-body"><p>먼저 오른쪽의 <b>의견 패널</b>에서 주장에 그렇다/아니다를 고르고, 그렇게 생각하는 이유를 적어 주세요.</p><p>초기 의견을 제출하면 AI와의 대화가 시작됩니다. 대화 후에는 최종 동의 여부와 그 이유를 제출하게 됩니다.</p><div class="msg-meta">AI · 토론 안내</div></div></article>
       </div></section>
       <div class="composer-wrap"><div class="composer"><div class="input-shell"><textarea id="messageInput" rows="1" aria-label="메시지 입력" placeholder="초기 의견을 제출하면 토론을 시작할 수 있습니다" disabled></textarea><button class="send" id="sendBtn" aria-label="메시지 보내기" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M6.5 10.5 12 5l5.5 5.5"/></svg></button></div><div class="footnote" id="composerNote">먼저 의견 패널에서 그렇다/아니다를 고르고 이유를 적어 주세요.</div></div></div>
     </main>
   </div>
 
   <aside class="opinion-panel" id="opinionPanel" aria-label="의견 작성 패널">
-    <section class="side-scenario"><small>토론 주장</small><h2>“자율주행 자동차는 여러 명의 보행자와 충돌할 상황에 처하면 운전자를 희생시키더라도 다수를 살리는 방향으로 설계되어야 한다.”</h2><p>피할 수 없는 사고 상황에서 직진하면 여러 명의 보행자와 충돌하고, 방향을 틀면 보행자는 살지만 운전자가 크게 다치거나 숨질 수 있다고 가정합니다.</p><div class="side-question"><b>토론 질문</b><br>이 주장에 동의하나요? 토론을 거쳐 어떤 협의안에 이를 수 있을까요?</div></section>
+    <section class="side-scenario"><small>주제</small><h2>“자율주행 자동차는 여러 명의 보행자와 충돌할 상황에 처하면 운전자를 희생시키더라도 다수를 살리는 방향으로 설계되어야 한다.”</h2><p>피할 수 없는 사고 상황에서 직진하면 여러 명의 보행자와 충돌하고, 방향을 틀면 보행자는 살지만 운전자가 크게 다치거나 숨질 수 있다고 가정합니다.</p></section>
     <div class="panel-head"><div><strong>주장에 대한 판단</strong><span id="panelSubtitle">1단계 · 초기 의견</span></div><button class="panel-close" id="panelClose" aria-label="의견 패널 닫기">×</button></div>
     <div class="panel-content">
-      <section class="stage" id="initialStage"><div class="stage-intro"><b>현재 생각을 먼저 정해 주세요.</b><br/>AI의 의견을 보기 전에 주장에 그렇다/아니다를 고르고, 그렇게 생각하는 자신만의 이유를 적습니다.</div><div class="choice-grid" id="initialChoices"></div><label class="reason-label" for="initialReason">그렇게 생각하는 이유</label><textarea class="reason-box" id="initialReason" placeholder="왜 그렇게 생각하는지 자유롭게 적어 주세요."></textarea><div class="counter" id="initialCounter">0자</div><div class="panel-action"><button class="primary" id="submitInitial" disabled>초기 의견 제출하고 토론 시작</button><div class="helper">선택하고 이유를 15자 이상 적으면 제출할 수 있습니다. 제출 후 AI와의 대화가 시작됩니다.</div></div></section>
-      <section class="stage" id="discussionStage" hidden><div class="stage-intro"><b>최종 협의안을 준비해 주세요.</b><br/>왼쪽의 초기 의견을 비교하고 AI와 충분히 대화한 뒤 최종 협의안을 정리해 주세요.</div><div class="panel-action"><button class="primary" id="startFinal">대화 후 최종 협의안 작성하기</button><div class="helper" id="finalHint">대화를 마친 뒤 최종 협의안과 그 이유를 작성해 주세요.</div></div></section>
-      <section class="stage" id="finalStage" hidden><div class="stage-intro"><b>토론 후의 최종 협의안과 이유를 작성해 주세요.</b><br/>AI와 토론하며 정리한 결론을 협의안으로 적고, 그렇게 정한 이유를 적어 주세요. 처음 생각과 달라져도 괜찮습니다.</div><div class="choice-grid" id="finalChoices"></div><label class="reason-label" for="finalSolution">최종 협의안</label><textarea class="reason-box" id="finalSolution" placeholder="예: 자율주행 자동차는 어떤 원칙으로 설계되어야 하는지, 토론을 거쳐 정리한 결론을 적어 주세요."></textarea><div class="counter" id="solutionCounter">0자</div><label class="reason-label" for="finalReason">협의안의 이유</label><textarea class="reason-box" id="finalReason" placeholder="왜 그렇게 정했는지 이유를 적어 주세요."></textarea><div class="counter" id="finalCounter">0자</div><div class="panel-action"><button class="primary" id="submitFinal" disabled>최종 협의안 제출</button><div class="helper">주장에 대한 최종 판단을 고르고, 협의안과 이유를 각각 15자 이상 적으면 제출할 수 있습니다.</div></div></section>
+      <section class="stage" id="initialStage"><div class="stage-intro"><b>현재 생각을 먼저 정해 주세요.</b><br/>AI의 의견을 보기 전에 주장에 그렇다/아니다를 고르고, 그렇게 생각하는 자신만의 이유를 적습니다.</div><div class="choice-grid" id="initialChoices"></div><label class="reason-label" for="initialReason">그렇게 생각하는 이유</label><textarea class="reason-box" id="initialReason" placeholder="왜 그렇게 생각하는지 자유롭게 적어 주세요."></textarea><div class="counter" id="initialCounter">0자</div><div class="panel-action"><button class="primary" id="submitInitial" disabled>초기 의견 제출하고 토론 시작</button></div></section>
+      <section class="stage" id="discussionStage" hidden><div class="stage-intro"><b>최종 동의 여부를 정해 주세요.</b><br/>왼쪽의 초기 의견을 비교하고 AI와 충분히 의견을 나눈 뒤 최종 동의 여부를 정해 주세요.</div><div class="panel-action"><button class="primary" id="startFinal">대화 후 최종 동의 여부 정하기</button><div class="helper" id="finalHint">대화를 마친 뒤 최종 동의 여부와 그 이유를 작성해 주세요.</div></div></section>
+      <section class="stage" id="finalStage" hidden><div class="stage-intro"><b>최종 동의 여부와 그 이유를 작성해 주세요.</b><br/>AI와 의견을 나눈 지금, 주장에 동의하는지 고르고 그렇게 판단한 이유를 적어 주세요. 처음 생각과 달라져도 괜찮습니다.</div><div class="choice-grid" id="finalChoices"></div><label class="reason-label" for="finalReason">그렇게 판단한 이유</label><textarea class="reason-box" id="finalReason" placeholder="왜 그렇게 판단했는지 이유를 적어 주세요."></textarea><div class="counter" id="finalCounter">0자</div><div class="panel-action"><button class="primary" id="submitFinal" disabled>최종 동의 여부 제출</button><div class="helper">그렇다/아니다를 고르고 이유를 15자 이상 적으면 제출할 수 있습니다.</div></div></section>
       <section class="stage" id="completeStage" hidden><div class="complete"><div class="complete-icon">✓</div><h3 id="completeTitle">모든 과제가 완료되었습니다</h3><p id="completeLead">아래 버튼을 눌러 사후 설문에 응답해 주세요. 연구에 관한 설명은 사후 설문 마지막에서 확인할 수 있습니다.</p><a class="survey-link disabled" id="postSurveyLink" href="#">사후 설문으로 이동</a><p class="survey-notice" id="surveyConfigNotice">사후 설문 주소를 불러오는 중입니다.</p></div></section>
     </div>
   </aside>
@@ -1353,7 +1353,7 @@ body.task2-initial-mode #initialStage .panel-action {
         : step === 2
           ? "AI와의 대화"
           : step === 3
-            ? "최종 협의안 작성"
+            ? "최종 동의 여부 작성"
             : "제출 완료";
   }
   function renderChoices(containerId, selected, onSelect) {
@@ -1374,11 +1374,9 @@ body.task2-initial-mode #initialStage .panel-action {
     $("#submitInitial").disabled = !initialChoice || reasonLength < MIN_REASON;
   }
   function validateFinal() {
-    const reasonLength = $("#finalReason").value.trim().length,
-      solutionLength = $("#finalSolution").value.trim().length;
+    const reasonLength = $("#finalReason").value.trim().length;
     $("#finalCounter").textContent = `${reasonLength}자`;
-    $("#solutionCounter").textContent = `${solutionLength}자`;
-    $("#submitFinal").disabled = !finalChoice || reasonLength < MIN_REASON || solutionLength < MIN_REASON;
+    $("#submitFinal").disabled = !finalChoice || reasonLength < MIN_REASON;
   }
   function selectInitial(key) {
     initialChoice = key;
@@ -1450,7 +1448,7 @@ body.task2-initial-mode #initialStage .panel-action {
   }
   function updateDiscussionProgress() {
     $("#startFinal").disabled = false;
-    $("#finalHint").textContent = "대화를 마친 뒤 최종 협의안과 그 이유를 작성해 주세요.";
+    $("#finalHint").textContent = "대화를 마친 뒤 최종 동의 여부와 그 이유를 작성해 주세요.";
     if (state.phase === "discussion") $("#panelSubtitle").textContent = "AI와의 대화";
   }
   function markDiscussionTurn() {
@@ -1565,21 +1563,18 @@ body.task2-initial-mode #initialStage .panel-action {
     finalChoice = state.initialOpinion.choice;
     renderChoices("#finalChoices", finalChoice, selectFinal);
     $("#finalReason").value = "";
-    $("#finalSolution").value = "";
     validateFinal();
     setStage("finalStage", 3);
     setPanel(true);
     state.events.push({ type: "final_opinion_started", at: new Date().toISOString() });
   }
   async function submitFinal() {
-    const reason = $("#finalReason").value.trim(),
-      solution = $("#finalSolution").value.trim();
+    const reason = $("#finalReason").value.trim();
     $("#submitFinal").disabled = true;
     state.finalOpinion = {
       choice: finalChoice,
       label: labels[finalChoice],
       reason,
-      solution,
       submittedAt: new Date().toISOString(),
       changed: finalChoice !== state.initialOpinion.choice,
     };
@@ -1591,7 +1586,6 @@ body.task2-initial-mode #initialStage .panel-action {
           initialChoice: state.initialOpinion.choice,
           finalChoice,
           finalReason: reason,
-          finalSolution: solution,
           complete: true,
         },
       });
@@ -1601,7 +1595,7 @@ body.task2-initial-mode #initialStage .panel-action {
       }
     } catch (error) {
       $("#submitFinal").disabled = false;
-      showToast(`최종 협의안을 저장하지 못했습니다: ${error.message}`);
+      showToast(`최종 의견을 저장하지 못했습니다: ${error.message}`);
       return;
     }
     state.phase = "complete";
@@ -1611,17 +1605,16 @@ body.task2-initial-mode #initialStage .panel-action {
     setStage("completeStage", 4);
     input.disabled = true;
     sendBtn.disabled = true;
-    input.placeholder = "최종 협의안이 제출되었습니다";
+    input.placeholder = "최종 의견이 제출되었습니다";
     const toTask1 = state.nextTask === "TASK_1_DESERT";
     $("#composerNote").textContent = toTask1 ? "과제 2가 완료되었습니다. 의견 패널에서 과제 1로 이동해 주세요." : "모든 과제가 완료되었습니다. 의견 패널에서 사후 설문으로 이동해 주세요.";
     addAI(
-      `<p><b>최종 협의안이 제출되었습니다.</b></p><p>토론에 참여해 주셔서 감사합니다. 오른쪽 의견 패널의 버튼을 눌러 ${toTask1 ? "과제 1로 이동해" : "사후 설문에 응답해"} 주세요.</p>`,
+      `<p><b>최종 의견이 제출되었습니다.</b></p><p>토론에 참여해 주셔서 감사합니다. 오른쪽 의견 패널의 버튼을 눌러 ${toTask1 ? "과제 1로 이동해" : "사후 설문에 응답해"} 주세요.</p>`,
     );
-    showToast("최종 협의안이 저장되었습니다.");
+    showToast("최종 의견이 저장되었습니다.");
   }
   $("#finalReason").addEventListener("input", validateFinal);
   $("#initialReason").addEventListener("input", validateInitial);
-  $("#finalSolution").addEventListener("input", validateFinal);
   $("#submitInitial").addEventListener("click", submitInitial);
   $("#startFinal").addEventListener("click", beginFinal);
   $("#submitFinal").addEventListener("click", submitFinal);

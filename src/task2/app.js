@@ -69,7 +69,7 @@
         : step === 2
           ? "AI와의 대화"
           : step === 3
-            ? "최종 협의안 작성"
+            ? "최종 동의 여부 작성"
             : "제출 완료";
   }
   function renderChoices(containerId, selected, onSelect) {
@@ -90,11 +90,9 @@
     $("#submitInitial").disabled = !initialChoice || reasonLength < MIN_REASON;
   }
   function validateFinal() {
-    const reasonLength = $("#finalReason").value.trim().length,
-      solutionLength = $("#finalSolution").value.trim().length;
+    const reasonLength = $("#finalReason").value.trim().length;
     $("#finalCounter").textContent = `${reasonLength}자`;
-    $("#solutionCounter").textContent = `${solutionLength}자`;
-    $("#submitFinal").disabled = !finalChoice || reasonLength < MIN_REASON || solutionLength < MIN_REASON;
+    $("#submitFinal").disabled = !finalChoice || reasonLength < MIN_REASON;
   }
   function selectInitial(key) {
     initialChoice = key;
@@ -166,7 +164,7 @@
   }
   function updateDiscussionProgress() {
     $("#startFinal").disabled = false;
-    $("#finalHint").textContent = "대화를 마친 뒤 최종 협의안과 그 이유를 작성해 주세요.";
+    $("#finalHint").textContent = "대화를 마친 뒤 최종 동의 여부와 그 이유를 작성해 주세요.";
     if (state.phase === "discussion") $("#panelSubtitle").textContent = "AI와의 대화";
   }
   function markDiscussionTurn() {
@@ -281,21 +279,18 @@
     finalChoice = state.initialOpinion.choice;
     renderChoices("#finalChoices", finalChoice, selectFinal);
     $("#finalReason").value = "";
-    $("#finalSolution").value = "";
     validateFinal();
     setStage("finalStage", 3);
     setPanel(true);
     state.events.push({ type: "final_opinion_started", at: new Date().toISOString() });
   }
   async function submitFinal() {
-    const reason = $("#finalReason").value.trim(),
-      solution = $("#finalSolution").value.trim();
+    const reason = $("#finalReason").value.trim();
     $("#submitFinal").disabled = true;
     state.finalOpinion = {
       choice: finalChoice,
       label: labels[finalChoice],
       reason,
-      solution,
       submittedAt: new Date().toISOString(),
       changed: finalChoice !== state.initialOpinion.choice,
     };
@@ -307,7 +302,6 @@
           initialChoice: state.initialOpinion.choice,
           finalChoice,
           finalReason: reason,
-          finalSolution: solution,
           complete: true,
         },
       });
@@ -317,7 +311,7 @@
       }
     } catch (error) {
       $("#submitFinal").disabled = false;
-      showToast(`최종 협의안을 저장하지 못했습니다: ${error.message}`);
+      showToast(`최종 의견을 저장하지 못했습니다: ${error.message}`);
       return;
     }
     state.phase = "complete";
@@ -327,17 +321,16 @@
     setStage("completeStage", 4);
     input.disabled = true;
     sendBtn.disabled = true;
-    input.placeholder = "최종 협의안이 제출되었습니다";
+    input.placeholder = "최종 의견이 제출되었습니다";
     const toTask1 = state.nextTask === "TASK_1_DESERT";
     $("#composerNote").textContent = toTask1 ? "과제 2가 완료되었습니다. 의견 패널에서 과제 1로 이동해 주세요." : "모든 과제가 완료되었습니다. 의견 패널에서 사후 설문으로 이동해 주세요.";
     addAI(
-      `<p><b>최종 협의안이 제출되었습니다.</b></p><p>토론에 참여해 주셔서 감사합니다. 오른쪽 의견 패널의 버튼을 눌러 ${toTask1 ? "과제 1로 이동해" : "사후 설문에 응답해"} 주세요.</p>`,
+      `<p><b>최종 의견이 제출되었습니다.</b></p><p>토론에 참여해 주셔서 감사합니다. 오른쪽 의견 패널의 버튼을 눌러 ${toTask1 ? "과제 1로 이동해" : "사후 설문에 응답해"} 주세요.</p>`,
     );
-    showToast("최종 협의안이 저장되었습니다.");
+    showToast("최종 의견이 저장되었습니다.");
   }
   $("#finalReason").addEventListener("input", validateFinal);
   $("#initialReason").addEventListener("input", validateInitial);
-  $("#finalSolution").addEventListener("input", validateFinal);
   $("#submitInitial").addEventListener("click", submitInitial);
   $("#startFinal").addEventListener("click", beginFinal);
   $("#submitFinal").addEventListener("click", submitFinal);

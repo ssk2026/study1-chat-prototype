@@ -296,6 +296,7 @@ a:focus-visible {
   min-height: 0;
   overflow-y: auto;
   padding: 16px 24px 60px;
+  background: #fff;
 }
 .empty-state {
   margin-top: 80px;
@@ -343,11 +344,13 @@ a:focus-visible {
 }
 .msg.user {
   justify-self: end;
-  background: var(--brand-soft);
+  background: #f3faf7;
+  border: 1px solid #cfe6dc;
 }
 .msg.assistant {
   justify-self: start;
-  background: var(--blue-soft);
+  background: #f7f9fc;
+  border: 1px solid #dde5ef;
 }
 .msg-meta {
   display: block;
@@ -377,7 +380,8 @@ a:focus-visible {
   box-shadow: inset 0 -2px 0 var(--label-color, #999), inset 0 -4px 0 #222;
 }
 .msg-text mark.focus {
-  outline: 2px solid var(--ink);
+  outline: 1.5px dashed #5b6762;
+  outline-offset: 1px;
 }
 body.armed .msg-text::selection,
 body.armed .msg-text *::selection {

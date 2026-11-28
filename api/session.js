@@ -1,9 +1,10 @@
+import { withErrorLog } from "../lib/error-log.js";
 import { errorResponse, HttpError, json, readJson, requireString, requireTaskCode } from "../lib/http.js";
 import { supabaseRequest } from "../lib/supabase.js";
 
 // 같은 clientSessionId로 다시 호출되면 기존 세션을 그대로 돌려줍니다.
 // 이미 끝난 세션을 다시 active로 바꾸지 않습니다.
-export async function POST(request) {
+async function handle(request) {
   try {
     const body = await readJson(request);
     const clientSessionId = requireString(body.clientSessionId, "clientSessionId", { max: 120 });
@@ -38,3 +39,5 @@ export async function POST(request) {
     return errorResponse(error);
   }
 }
+
+export const POST = withErrorLog("session", handle);

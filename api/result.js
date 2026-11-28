@@ -1,3 +1,4 @@
+import { withErrorLog } from "../lib/error-log.js";
 import { errorResponse, HttpError, json, readJson, requireString, requireTaskCode } from "../lib/http.js";
 import { findSession, supabaseRequest } from "../lib/supabase.js";
 import { DESERT_ITEMS, isCompleteRanking } from "../lib/rankings.js";
@@ -101,7 +102,7 @@ async function saveTask2(sessionId, body) {
   return { aiPosition };
 }
 
-export async function POST(request) {
+async function handle(request) {
   try {
     const body = await readJson(request);
     const sessionId = requireString(body.sessionId, "sessionId", { max: 80 });
@@ -148,3 +149,5 @@ export async function POST(request) {
     return errorResponse(error);
   }
 }
+
+export const POST = withErrorLog("result", handle);

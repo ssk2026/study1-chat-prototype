@@ -1,3 +1,4 @@
+import { withErrorLog } from "../lib/error-log.js";
 import { errorResponse, HttpError, json, readJson, requireString, requireTaskCode } from "../lib/http.js";
 import { createModelResponse } from "../lib/openai.js";
 import { loadHistory } from "../lib/history.js";
@@ -15,7 +16,7 @@ async function enforceMessageLimit(sessionId) {
   if (recent >= 10) throw new HttpError(429, "메시지를 너무 빠르게 보내고 있습니다. 잠시 후 다시 시도해 주세요.");
 }
 
-export async function POST(request) {
+async function handle(request) {
   const started = Date.now();
   try {
     const body = await readJson(request);
@@ -138,3 +139,4 @@ export async function POST(request) {
   }
 }
 
+export const POST = withErrorLog("chat", handle);

@@ -7,12 +7,13 @@ process.env.SUPABASE_SECRET_KEY = "sb_secret_test";
 process.env.OPENAI_API_KEY = "sk-test";
 process.env.OPENAI_MODEL = "test-model";
 process.env.ADMIN_PASSWORD = "test-admin-password";
+process.env.SURVEY_WEBHOOK_SECRET = "test-webhook-secret-123";
 process.env.NODE_ENV = "test";
 
 const PRIMARY_KEYS = { sessions: "id", task1_rankings: "session_id", task2_opinions: "session_id", participant_codes: "code", messages: "id", events: "id" };
 
 export function createBackend(seed = {}) {
-  const db = { sessions: [], messages: [], events: [], task1_rankings: [], task2_opinions: [], participant_codes: [], ...structuredClone(seed) };
+  const db = { sessions: [], messages: [], events: [], task1_rankings: [], task2_opinions: [], participant_codes: [], error_logs: [], ...structuredClone(seed) };
   const calls = [];
   const openaiCalls = [];
   let idCounter = 1;
@@ -44,7 +45,7 @@ export function createBackend(seed = {}) {
     if (table === "sessions") return { id: `sess-${idCounter++}`, status: "active", created_at: now, ...row };
     if (table === "messages") return { id: idCounter++, created_at: now, ...row };
     if (table === "participant_codes") return { status: "issued", task_code: "TASK_1_DESERT", condition_code: "B_AI_COLLABORATIVE_PREDICTION", task_plan: "1-2", task2_status: "not_started", ...row };
-    if (table === "events") return { id: idCounter++, created_at: now, ...row };
+    if (table === "events" || table === "error_logs") return { id: idCounter++, created_at: now, ...row };
     return { ...row };
   }
 

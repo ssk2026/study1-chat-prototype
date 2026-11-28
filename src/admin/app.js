@@ -4,7 +4,9 @@
   const TASK_NAMES = { TASK_1_DESERT: "과제 1 (사막 생존)", TASK_2_CONFLICT: "과제 2 (갈등 토론)" };
   const CHOICE_LABELS = { man: "남자 A", woman: "여자 B", equal: "비슷함" };
   const TOKEN_KEY = "study1.adminToken";
-  const STAT_ORDER = ["전체", "시작 전", "동의함 · 과제 시작 전", "진행 중", "모두 완료"];
+  const STAT_ORDER = ["전체", "시작 전", "동의함 · 과제 시작 전", "진행 중", "과제 완료 · 설문 전", "사후 설문 완료"];
+  const SOURCE_LABELS = { server: "서버", client: "참가자 화면" };
+  const SURVEY_SOURCES = { google_form: "구글 폼", admin: "관리자 표시" };
 
   const state = { participants: [], selected: new Set(), token: readToken() };
 
@@ -126,14 +128,30 @@
     const query = $("#searchInput").value.trim();
     const status = $("#statusFilter").value;
     const plan = $("#planFilter").value;
+    const errorsOnly = $("#errorFilter").checked;
     return state.participants.filter(
-      (p) => (!query || p.code.includes(query)) && (!status || p.overall === status) && (!plan || p.plan === plan),
+      (p) =>
+        (!query || p.code.includes(query)) &&
+        (!status || p.overall === status) &&
+        (!plan || p.plan === plan) &&
+        (!errorsOnly || p.errors.count > 0),
     );
   }
 
   function pill(status) {
     const kind =
-      { 완료: "done", "모두 완료": "done", "진행 중": "active", "시작 전": "waiting", "동의함 · 과제 시작 전": "waiting", 철회: "danger" }[status] || "none";
+      {
+        완료: "done",
+        "사후 설문 완료": "done",
+        "진행 중": "active",
+        "과제 완료 · 설문 전": "active",
+        "시작 전": "waiting",
+        "동의함 · 과제 시작 전": "waiting",
+        철회: "danger",
+        "설문 이동함": "active",
+        오류: "danger",
+        경고: "waiting",
+      }[status] || "none";
     return `<span class="pill ${kind}">${esc(status)}</span>`;
   }
   function taskCell(task) {
@@ -147,6 +165,17 @@
     return `<div class="task-cell">${pill(task.status)}<small>${detail}</small></div>`;
   }
 
+  function surveyCell(survey) {
+    if (survey.completedAt)
+      return `<div class="task-cell">${pill("완료")}<small>${shortKst(survey.completedAt)} · ${esc(SURVEY_SOURCES[survey.source] ?? "")}</small></div>`;
+    if (survey.clickedAt) return `<div class="task-cell">${pill("설문 이동함")}<small>${shortKst(survey.clickedAt)}</small></div>`;
+    return `<span class="muted">-</span>`;
+  }
+  function errorCell(p) {
+    if (!p.errors.count) return `<span class="muted">-</span>`;
+    const kind = p.errors.errorCount ? "error" : "warning";
+    return `<button class="link-btn" type="button" data-detail="${esc(p.code)}" title="상세에서 오류 기록 보기"><span class="count-badge ${kind}">${p.errors.count}</span></button>`;
+  }
   function renderStats() {
     const counts = { 전체: state.participants.length };
     for (const p of state.participants) counts[p.overall] = (counts[p.overall] || 0) + 1;
@@ -181,7 +210,8 @@
           <td>${pill(p.overall)}</td>
           <td>${taskCell(p.task1)}</td>
           <td>${taskCell(p.task2)}</td>
-          <td class="time">${p.consentedAt ? shortKst(p.consentedAt) : "-"}</td>
+          <td>${surveyCell(p.survey)}</td>
+          <td>${errorCell(p)}</td>
           <td class="time">${shortKst(p.lastSeenAt)}</td>
           <td><button class="btn small" type="button" data-detail="${esc(p.code)}">상세</button></td>
         </tr>`;
@@ -200,7 +230,7 @@
     $("#exportBtn").disabled = state.selected.size === 0;
     $("#applyPlan").disabled = state.selected.size === 0;
   }
-  ["#searchInput", "#statusFilter", "#planFilter"].forEach((id) => $(id).addEventListener("input", render));
+  ["#searchInput", "#statusFilter", "#planFilter", "#errorFilter"].forEach((id) => $(id).addEventListener("input", render));
 
   /* ---------- 선택 ---------- */
   $("#rows").addEventListener("change", async (e) => {
@@ -265,10 +295,11 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !$("#drawer").hidden) closeDrawer();
   });
-  $("#rows").addEventListener("click", async (e) => {
+  document.addEventListener("click", (e) => {
     const button = e.target.closest("[data-detail]");
-    if (!button) return;
-    const code = button.dataset.detail;
+    if (button) openDetail(button.dataset.detail);
+  });
+  async function openDetail(code) {
     $("#drawerTitle").textContent = code;
     $("#drawerBody").innerHTML = `<p class="muted">불러오는 중…</p>`;
     $("#drawer").hidden = false;
@@ -279,6 +310,21 @@
       $("#drawerBody").innerHTML = detailHTML(record);
     } catch (error) {
       $("#drawerBody").innerHTML = `<p class="form-error">${esc(error.message)}</p>`;
+    }
+  }
+  $("#drawerBody").addEventListener("click", async (e) => {
+    const button = e.target.closest("[data-survey]");
+    if (!button) return;
+    const code = $("#drawerTitle").textContent;
+    const completed = button.dataset.survey === "done";
+    button.disabled = true;
+    try {
+      await api("setSurvey", { code, completed });
+      toast(completed ? `${code}: 사후 설문·디브리핑 완료로 표시했습니다.` : `${code}: 사후 설문 완료 표시를 취소했습니다.`);
+      await Promise.all([load(), openDetail(code)]);
+    } catch (error) {
+      toast(`저장하지 못했습니다: ${error.message}`);
+      button.disabled = false;
     }
   });
 
@@ -320,6 +366,15 @@
         ["과제 1", `${s.task1.status}${s.task1.startedAt ? ` · 시작 ${kst(s.task1.startedAt)}` : ""}${s.task1.completedAt ? ` · 완료 ${kst(s.task1.completedAt)} (${duration(s.task1.durationSec)})` : ""}`],
         ["과제 2", `${s.task2.status}${s.task2.startedAt ? ` · 시작 ${kst(s.task2.startedAt)}` : ""}${s.task2.completedAt ? ` · 완료 ${kst(s.task2.completedAt)} (${duration(s.task2.durationSec)})` : ""}`],
       ])}</section>
+      <section class="section"><h3>사후 설문·디브리핑</h3>${kv([
+        ["설문 이동", kst(s.survey.clickedAt)],
+        ["완료", s.survey.completedAt ? `${kst(s.survey.completedAt)} · ${SURVEY_SOURCES[s.survey.source] ?? ""}` : "아직 완료 기록 없음"],
+      ])}<div class="survey-actions">${
+        s.survey.completedAt
+          ? `<button class="btn small" type="button" data-survey="undo">완료 표시 취소</button>`
+          : `<button class="btn small" type="button" data-survey="done">완료로 표시</button>`
+      }<span class="muted small">구글 폼 제출은 자동으로 반영됩니다. 자동 반영이 안 된 경우에만 직접 표시하세요.</span></div></section>
+      <section class="section"><h3>오류 기록 (${record.errors.length}건)</h3>${errorTable(record.errors, { showCode: false })}</section>
       <section class="section"><h3>과제 1 · 순위</h3>${
         rows.length
           ? `<table class="mini-table"><thead><tr><th>물품</th><th>초기</th><th>AI</th><th>최종</th><th>초기 근거</th></tr></thead><tbody>${rows
@@ -338,6 +393,50 @@
       ])}</section>
       <section class="section"><h3>과제 2 · 대화 (${t2.messages.length}개)</h3>${chatHTML(t2.messages)}</section>`;
   }
+
+  /* ---------- 오류 기록 ---------- */
+  function errorWhere(e) {
+    const detail = e.detail || {};
+    const parts = [e.endpoint && `/${e.endpoint}`, detail.action, detail.stage, detail.turnIndex != null && `${detail.turnIndex}턴`].filter(Boolean);
+    return parts.join(" · ");
+  }
+  function errorTable(errors, { showCode = true } = {}) {
+    if (!errors.length) return `<p class="muted">기록된 오류가 없습니다.</p>`;
+    return `<div class="table-wrap inner"><table class="grid compact"><thead><tr><th>시각</th>${showCode ? "<th>참가자 코드</th>" : ""}<th>구분</th><th>과제</th><th>위치</th><th>상태</th><th>내용</th></tr></thead><tbody>${errors.map((e) => errorRow(e, showCode)).join("")}</tbody></table></div>`;
+  }
+  function errorRow(e, showCode = true) {
+    const detail = e.detail || {};
+    const extra = detail.internal || detail.details?.message || "";
+    return `<tr>
+      <td class="time">${esc(kst(e.created_at))}</td>
+      ${showCode ? `<td>${e.participant_code ? `<button class="link-btn" type="button" data-detail="${esc(e.participant_code)}">${esc(e.participant_code)}</button>` : `<span class="muted">미확인</span>`}</td>` : ""}
+      <td>${esc(SOURCE_LABELS[e.source] ?? e.source)} ${e.level === "error" ? pill("오류") : pill("경고")}</td>
+      <td>${esc(TASK_NAMES[e.task_code] ?? "")}</td>
+      <td>${esc(errorWhere(e))}</td>
+      <td class="time">${e.status ?? ""}</td>
+      <td class="msg">${esc(e.message)}${extra ? `<br><small class="muted">${esc(String(extra).slice(0, 300))}</small>` : ""}</td>
+    </tr>`;
+  }
+  let errorRowsCache = [];
+  function renderErrors() {
+    const rows = $("#unlinkedOnly").checked ? errorRowsCache.filter((e) => !e.participant_code) : errorRowsCache;
+    $("#errorRows").innerHTML = rows.length ? rows.map((e) => errorRow(e)).join("") : `<tr><td colspan="7" class="muted">기록된 오류가 없습니다.</td></tr>`;
+    $("#errorLogCount").textContent = `최근 ${errorRowsCache.length}건`;
+  }
+  async function loadErrors() {
+    try {
+      const { errors } = await api("errors", { limit: 300 });
+      errorRowsCache = errors;
+      renderErrors();
+    } catch (error) {
+      toast(`오류 기록을 불러오지 못했습니다: ${error.message}`);
+    }
+  }
+  $("#errorLog").addEventListener("toggle", (e) => {
+    if (e.target.open) loadErrors();
+  });
+  $("#reloadErrors").addEventListener("click", loadErrors);
+  $("#unlinkedOnly").addEventListener("change", renderErrors);
 
   /* ---------- 엑셀 ---------- */
   let xlsxLoading;
@@ -387,6 +486,10 @@
         과제2_입장변경: o.changed == null ? "" : o.changed ? "예" : "아니오",
         과제2_최종이유: o.final_reason ?? "",
         과제2_해결방안: o.final_solution ?? "",
+        사후설문_이동: kst(s.survey.clickedAt),
+        사후설문_완료: kst(s.survey.completedAt),
+        사후설문_완료방식: SURVEY_SOURCES[s.survey.source] ?? "",
+        오류_건수: s.errors.count,
       };
     });
     const ranking = records.flatMap(({ summary: s, task1 }) =>
@@ -438,17 +541,31 @@
         최근접속: kst(x.last_seen_at),
       })),
     );
+    const errorRowsForSheet = records.flatMap(({ summary: s, errors }) =>
+      (errors || []).map((e) => ({
+        참가자코드: s.code,
+        시각: kst(e.created_at),
+        구분: SOURCE_LABELS[e.source] ?? e.source,
+        수준: e.level === "error" ? "오류" : "경고",
+        과제: TASK_NAMES[e.task_code] ?? "",
+        위치: errorWhere(e),
+        HTTP상태: e.status ?? "",
+        내용: e.message,
+        상세: JSON.stringify(e.detail ?? {}),
+      })),
+    );
     const book = XLSX.utils.book_new();
     const add = (rows, name, widths) => {
       const sheet = XLSX.utils.json_to_sheet(rows.length ? rows : [{ 안내: "해당 기록이 없습니다." }]);
       if (widths) sheet["!cols"] = widths.map((wch) => ({ wch }));
       XLSX.utils.book_append_sheet(book, sheet, name);
     };
-    add(summary, "참가자 요약", [12, 16, 14, 20, 8, 10, 20, 20, 10, 12, 40, 40, 40, 8, 10, 20, 20, 10, 12, 10, 10, 10, 8, 50, 50]);
+    add(summary, "참가자 요약", [12, 16, 18, 20, 8, 10, 20, 20, 10, 12, 40, 40, 40, 8, 10, 20, 20, 10, 12, 10, 10, 10, 8, 50, 50, 20, 20, 12, 8]);
     add(ranking, "과제1 순위", [12, 14, 8, 8, 8, 60]);
     add(chats, "대화", [12, 18, 6, 8, 80, 8, 20, 10, 16]);
     add(events, "이벤트", [12, 18, 28, 60, 20, 20]);
     add(sessions, "세션", [12, 18, 38, 10, 16, 12, 16, 16, 20]);
+    add(errorRowsForSheet, "오류", [12, 20, 12, 8, 18, 24, 8, 60, 60]);
     return book;
   }
 

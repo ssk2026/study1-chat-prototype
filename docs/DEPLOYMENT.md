@@ -26,6 +26,7 @@ Add these Production, Preview, and Development environment variables:
 - `POST_SURVEY_URL`
 - `ADMIN_PASSWORD` — at least 12 characters; required for the `/admin` page
 - `ADMIN_SESSION_SECRET` (optional) — extra signing secret for admin login tokens
+- `SURVEY_WEBHOOK_SECRET` — 16+ characters; shared with the Google Form script that reports post-survey completion (see `docs/SURVEY_WEBHOOK.md`)
 
 Deploy, then check `/api/health`. Both `configured.openai` and `configured.supabase` must be `true` before participant access is enabled.
 

@@ -3,14 +3,68 @@
   const params = new URLSearchParams(location.search);
   const simulation = params.get("simulation") === "1" || localHosts.has(location.hostname);
 
+  // ---- 오류 보고: 서버가 기록하지 못하는 오류(네트워크 끊김, 응답 시간 초과, 화면 스크립트 오류)만 보냅니다 ----
+  const errorContext = { code: null, sessionId: null, taskCode: null };
+  let reportedCount = 0;
+  const reportedMessages = new Set();
+  function rememberContext(state, taskCode) {
+    if (state?.participantId && /^\d{8}$/.test(String(state.participantId))) errorContext.code = String(state.participantId);
+    if (state?.serverSessionId) errorContext.sessionId = state.serverSessionId;
+    if (taskCode) errorContext.taskCode = taskCode;
+  }
+  function reportError(kind, info = {}) {
+    if (simulation || reportedCount >= 20) return;
+    const key = `${kind}|${info.endpoint ?? ""}|${info.message ?? ""}`;
+    if (reportedMessages.has(key)) return;
+    reportedMessages.add(key);
+    reportedCount += 1;
+    try {
+      fetch("/api/client-error", {
+        method: "POST",
+        keepalive: true,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind, ...errorContext, page: location.pathname, occurredAt: new Date().toISOString(), ...info }),
+      }).catch(() => {});
+    } catch {}
+  }
+  window.addEventListener("error", (event) => {
+    reportError("script_error", { message: String(event.message || "스크립트 오류").slice(0, 500), source: event.filename, line: event.lineno, column: event.colno });
+  });
+  window.addEventListener("unhandledrejection", (event) => {
+    reportError("unhandled_rejection", { message: String(event.reason?.message || event.reason || "처리되지 않은 오류").slice(0, 500) });
+  });
+
+  // 보고할 때 요청 본문에서 참가자 코드·세션 ID만 꺼냅니다 (대화 등 다른 내용은 보내지 않음).
+  function idsFrom(options) {
+    try {
+      const body = JSON.parse(options.body || "{}");
+      return {
+        ...(/^\d{8}$/.test(String(body.code ?? "")) ? { code: String(body.code) } : {}),
+        ...(typeof body.sessionId === "string" ? { sessionId: body.sessionId } : {}),
+        ...(typeof body.taskCode === "string" ? { taskCode: body.taskCode } : {}),
+      };
+    } catch {
+      return {};
+    }
+  }
   async function request(path, options = {}) {
-    const response = await fetch(path, {
-      ...options,
-      headers: { "Content-Type": "application/json", ...(options.headers ?? {}) },
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || `서버 요청 실패 (${response.status})`);
-    return data;
+    let response;
+    try {
+      response = await fetch(path, {
+        ...options,
+        headers: { "Content-Type": "application/json", ...(options.headers ?? {}) },
+      });
+    } catch (error) {
+      reportError("network_error", { endpoint: path, message: String(error?.message || "네트워크 오류").slice(0, 300), ...idsFrom(options) });
+      throw new Error("네트워크 연결이 끊겼습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.");
+    }
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      // 본문에 error가 없으면 우리 서버 코드가 응답하지 못한 경우(시간 초과 등)라 서버 기록이 없습니다.
+      if (!data?.error) reportError("request_failed", { endpoint: path, status: response.status, message: `서버 응답 없음 (HTTP ${response.status})`, ...idsFrom(options) });
+      throw new Error(data?.error || `서버 요청 실패 (${response.status})`);
+    }
+    return data ?? {};
   }
 
   function htmlToText(html) {
@@ -57,6 +111,7 @@
   }
 
   async function ensureSession(state, { taskCode, conditionCode }) {
+    rememberContext(state, taskCode);
     if (simulation) return null;
     if (state.serverSessionId) return state.serverSessionId;
     const data = await request("/api/session", {
@@ -95,11 +150,13 @@
     const data = await request("/api/participant", { method: "POST", body: JSON.stringify({ action: "start", code, consentAccepted, consentVersion, taskCode }) });
     state.serverSessionId = data.sessionId;
     state.participantId = data.participantId;
+    rememberContext(state, taskCode);
     return data;
   }
 
   async function chat(state, { taskCode, conditionCode, message, context, turnIndex, clientMessageId = crypto.randomUUID() }) {
     const sessionId = await ensureSession(state, { taskCode, conditionCode });
+    rememberContext(state, taskCode);
     return request("/api/chat", {
       method: "POST",
       body: JSON.stringify({
@@ -171,7 +228,22 @@
     try { return sessionStorage.getItem(HANDOFF_KEY) || ""; } catch { return ""; }
   }
 
+  // 사후 설문 링크를 누른 시각을 기록합니다 (페이지를 떠나도 전송되도록 keepalive).
+  function recordSurveyClick(code) {
+    if (simulation || !/^\d{8}$/.test(String(code))) return;
+    try {
+      fetch("/api/participant", {
+        method: "POST",
+        keepalive: true,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "surveyClicked", code: String(code) }),
+      }).catch(() => {});
+    } catch {}
+  }
+
   window.ResearchAPI = {
+    recordSurveyClick,
+    reportError,
     postSurveyHref,
     rememberParticipantCode,
     recalledParticipantCode,

@@ -496,6 +496,9 @@
       notice.textContent = "연구진이 사후 설문 주소를 아직 설정하지 않았습니다.";
     }
   }
+  $("#postSurveyLink").addEventListener("click", () => {
+    if (state.nextTask !== "TASK_1_DESERT") window.ResearchAPI.recordSurveyClick(state.participantId);
+  });
   function showAlreadyCompleted() {
     configureSurvey();
     state.phase = "complete";

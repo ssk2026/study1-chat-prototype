@@ -918,6 +918,9 @@
       notice.textContent = window.ResearchAPI.isSimulation() ? "시뮬레이션에서는 사후 설문으로 이동하지 않습니다." : "연구진이 사후 설문 주소를 아직 설정하지 않았습니다.";
     }
   }
+  $("#nextStepLink").addEventListener("click", () => {
+    if (state.nextTask === null) window.ResearchAPI.recordSurveyClick(String(state.participantId || participantCode));
+  });
   // 과제 1이 지금 차례가 아닌 참가자: 과제 2로 보내거나, 모두 마쳤으면 완료 화면을 보여 줍니다.
   function routeAwayFromTask1(data) {
     if (data.nextTask === "TASK_2_CONFLICT") {

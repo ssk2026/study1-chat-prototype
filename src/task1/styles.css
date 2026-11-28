@@ -2654,3 +2654,60 @@ body:has(#completeStage:not([hidden])) .survey-link {
     width: 100%;
   }
 }
+
+/* 처음 화면: 접속 환경(PC·노트북) 확인 */
+.device-check {
+  margin: 14px 0 6px;
+}
+.device-question {
+  margin: 0 0 10px;
+  font-weight: 750;
+  color: #111827;
+}
+.device-buttons {
+  display: flex;
+  gap: 10px;
+}
+.device-choice {
+  flex: 1;
+  padding: 11px 0;
+  border: 1.5px solid #d0d5dd;
+  border-radius: 10px;
+  background: #fff;
+  color: #111827;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.device-choice:hover {
+  border-color: #98a2b3;
+}
+.device-choice[aria-pressed="true"] {
+  border-color: #10a37f;
+  background: #ecfdf3;
+  color: #067647;
+}
+#deviceNo[aria-pressed="true"] {
+  border-color: #d92d20;
+  background: #fef3f2;
+  color: #b42318;
+}
+.access-card .device-note {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: #667085;
+}
+.device-block {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: #fef3f2;
+  color: #b42318;
+  font-size: 14px;
+  font-weight: 650;
+}
+.code-entry {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #eaecf0;
+}

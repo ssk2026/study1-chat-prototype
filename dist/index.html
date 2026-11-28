@@ -2664,6 +2664,63 @@ body:has(#completeStage:not([hidden])) .survey-link {
     width: 100%;
   }
 }
+
+/* 처음 화면: 접속 환경(PC·노트북) 확인 */
+.device-check {
+  margin: 14px 0 6px;
+}
+.device-question {
+  margin: 0 0 10px;
+  font-weight: 750;
+  color: #111827;
+}
+.device-buttons {
+  display: flex;
+  gap: 10px;
+}
+.device-choice {
+  flex: 1;
+  padding: 11px 0;
+  border: 1.5px solid #d0d5dd;
+  border-radius: 10px;
+  background: #fff;
+  color: #111827;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.device-choice:hover {
+  border-color: #98a2b3;
+}
+.device-choice[aria-pressed="true"] {
+  border-color: #10a37f;
+  background: #ecfdf3;
+  color: #067647;
+}
+#deviceNo[aria-pressed="true"] {
+  border-color: #d92d20;
+  background: #fef3f2;
+  color: #b42318;
+}
+.access-card .device-note {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: #667085;
+}
+.device-block {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: #fef3f2;
+  color: #b42318;
+  font-size: 14px;
+  font-weight: 650;
+}
+.code-entry {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #eaecf0;
+}
   </style>
 </head>
 <body class="rank-open">
@@ -2681,7 +2738,7 @@ body:has(#completeStage:not([hidden])) .survey-link {
     </main>
   </div>
   <aside class="decision-panel" id="decisionPanel" aria-label="물품 순위 예측 입력 패널"><div class="decision-head"><div><strong id="decisionTitle">최종 순위 예측</strong><span id="decisionSubtitle">튜토리얼 진행 중</span></div><div class="ranking-timer" id="rankingTimer" hidden><span>남은 시간</span><strong id="rankingTimerValue">05:00</strong></div></div><div class="decision-content"><section id="initialStage" hidden><div class="stage-intro"><b>5분 안에 10개 물품의 순서를 정해 주세요.</b><br>물품을 드래그하거나 위·아래 화살표를 눌러 순서를 바꿀 수 있습니다. <strong>10개 물품의 근거를 모두 작성해야 제출할 수 있으며</strong>, AI의 예측은 제출 후 공개됩니다.</div><ol class="rank-list" id="initialRankList"></ol><div class="rank-action"><button class="primary" id="submitInitialRank" disabled>초기 순위 제출</button><div class="rank-helper" id="initialHint">근거 작성 0 / 10개</div></div></section><section id="collabStage" hidden><div class="stage-intro"><b>최종 1~10위 순서를 정해 주세요.</b><br>AI와 대화하면서 오른쪽에서 최종 물품 순서를 수정할 수 있습니다.</div><ol class="rank-list" id="consensusRankList"></ol><div class="rank-action"><button class="primary" id="submitFinalRank">최종 순위 제출</button><div class="rank-helper" id="collabHint">대화를 마친 뒤 최종 순위를 제출해 주세요.</div></div></section><section id="finalStage" hidden><div class="stage-intro"><b>최종 순위 제출 예시입니다.</b><br>1~10위 순서를 확인한 뒤 제출합니다.</div><ol class="rank-list" id="finalRankList"></ol></section><section id="completeStage" hidden><div class="completion-card"><div class="completion-icon">✓</div><h3 id="completeTitle">과제 1이 완료되었습니다</h3><p id="completeLead">이어서 과제 2를 진행해 주세요. 과제 2에서도 같은 참가자 코드를 사용합니다. 사후 설문은 모든 과제를 마친 뒤에 안내됩니다.</p><a class="survey-link" id="nextStepLink" href="/task2">과제 2로 이동</a><p id="surveyConfigNotice">참가자 코드가 과제 2 화면에 자동으로 입력됩니다.</p></div></section><section id="tutorialPanelStage"><div class="stage-intro"><b>튜토리얼에서 입력 방법을 안내합니다.</b><br>초기 단계에서는 10개 물품의 근거를 모두 작성하고, AI와의 대화 단계에서는 최소 10턴을 완료한 뒤(첫 메시지 후 15분이 지나면 대화 횟수와 관계없이) 최종 순위를 제출합니다.</div></section></div></aside>
-  <section class="access-layer" id="codeGate" role="dialog" aria-modal="true" aria-labelledby="codeGateTitle"><div class="access-card"><div class="task-intro-eyebrow">STUDY 1</div><h1 id="codeGateTitle">참가자 코드 입력</h1><p>연구진에게 전달받은 숫자 8개로 된 참가자 코드를 입력해 주세요. 이전에 과제를 시작했다면 같은 코드로 이어서 진행할 수 있습니다.</p><label class="access-field">참가자 코드<input id="participantCode" autocomplete="off" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" placeholder="숫자 8개 코드 입력"></label><div class="access-error" id="codeError" role="alert"></div><button class="primary" id="validateCode">확인</button></div></section>
+  <section class="access-layer" id="codeGate" role="dialog" aria-modal="true" aria-labelledby="codeGateTitle"><div class="access-card"><div class="task-intro-eyebrow">STUDY 1</div><h1 id="codeGateTitle">참가자 코드 입력</h1><div class="device-check" id="deviceCheck"><p class="device-question">현재 PC 또는 노트북 환경에서 접속하셨나요?</p><div class="device-buttons" role="group" aria-label="접속 환경 확인"><button type="button" class="device-choice" id="deviceYes" aria-pressed="false">예</button><button type="button" class="device-choice" id="deviceNo" aria-pressed="false">아니오</button></div><p class="device-note">※ 휴대폰이나 태블릿으로는 참여하기 어렵습니다.</p><div class="device-block" id="deviceBlock" role="alert" hidden>이 연구는 PC 또는 노트북에서만 참여할 수 있습니다. PC 또는 노트북으로 다시 접속해 주세요.</div></div><div class="code-entry" id="codeEntry" hidden><p>연구진에게 전달받은 숫자 8개로 된 참가자 코드를 입력해 주세요. 이전에 과제를 시작했다면 같은 코드로 이어서 진행할 수 있습니다.</p><label class="access-field">참가자 코드<input id="participantCode" autocomplete="off" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" placeholder="숫자 8개 코드 입력"></label><div class="access-error" id="codeError" role="alert"></div><button class="primary" id="validateCode">확인</button></div></div></section>
   <section class="consent-preview-layer" id="consentGate" role="dialog" aria-modal="true" aria-labelledby="consentTitle" hidden>
     <div class="consent-preview-card">
       <section class="consent-preview-page" id="participantConsentInfo">
@@ -3985,6 +4042,17 @@ body:has(#completeStage:not([hidden])) .survey-link {
   $(".consent-document", $("#simulationConsentInfo")).addEventListener("scroll", (e) =>
     updateConsentScroll(e.currentTarget, $("#simulationConsentNext"), $("#simulationConsentScrollHint")),
   );
+  // 접속 환경 확인: "예"(PC·노트북)를 골라야 참가자 코드 입력란이 보입니다.
+  function chooseDevice(isComputer) {
+    $("#deviceYes").setAttribute("aria-pressed", String(isComputer));
+    $("#deviceNo").setAttribute("aria-pressed", String(!isComputer));
+    $("#deviceBlock").hidden = isComputer;
+    $("#codeEntry").hidden = !isComputer;
+    state.deviceConfirmed = isComputer;
+    if (isComputer) $("#participantCode").focus();
+  }
+  $("#deviceYes").addEventListener("click", () => chooseDevice(true));
+  $("#deviceNo").addEventListener("click", () => chooseDevice(false));
   $("#participantConsentNext").addEventListener("click", () => showParticipantConsentPage("confirm"));
   $("#participantConsentPrev").addEventListener("click", () => showParticipantConsentPage("info"));
   $("#participantConsentDecline").addEventListener("click", () => {

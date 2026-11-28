@@ -1220,6 +1220,17 @@
   $(".consent-document", $("#simulationConsentInfo")).addEventListener("scroll", (e) =>
     updateConsentScroll(e.currentTarget, $("#simulationConsentNext"), $("#simulationConsentScrollHint")),
   );
+  // 접속 환경 확인: "예"(PC·노트북)를 골라야 참가자 코드 입력란이 보입니다.
+  function chooseDevice(isComputer) {
+    $("#deviceYes").setAttribute("aria-pressed", String(isComputer));
+    $("#deviceNo").setAttribute("aria-pressed", String(!isComputer));
+    $("#deviceBlock").hidden = isComputer;
+    $("#codeEntry").hidden = !isComputer;
+    state.deviceConfirmed = isComputer;
+    if (isComputer) $("#participantCode").focus();
+  }
+  $("#deviceYes").addEventListener("click", () => chooseDevice(true));
+  $("#deviceNo").addEventListener("click", () => chooseDevice(false));
   $("#participantConsentNext").addEventListener("click", () => showParticipantConsentPage("confirm"));
   $("#participantConsentPrev").addEventListener("click", () => showParticipantConsentPage("info"));
   $("#participantConsentDecline").addEventListener("click", () => {

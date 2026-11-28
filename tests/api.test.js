@@ -354,3 +354,20 @@ test("result: 과제 2 대화 시간(10분)이 지나면 10턴을 채우지 않�
     assert.equal(tooEarly.status, 409, "10분 전에는 여전히 10턴이 필요하다");
   },
 ));
+
+test("result: 과제 1도 대화 단계 시작 후 10분이 지나면 10턴을 채우지 않아도 최종 순위를 제출할 수 있다", withBackend(
+  {
+    sessions: [
+      session("s1", "TASK_1_DESERT", "active", { current_stage: "collaboration", stage_started_at: new Date(Date.now() - 11 * 60 * 1000).toISOString() }),
+      session("s9", "TASK_1_DESERT", "active", { current_stage: "collaboration", stage_started_at: new Date(Date.now() - 2 * 60 * 1000).toISOString() }),
+    ],
+    task1_rankings: [{ session_id: "s1", initial_ranking: P_RANK, ai_ranking: AI_RANK }, { session_id: "s9", initial_ranking: P_RANK, ai_ranking: AI_RANK }],
+    messages: [...userMessages("s1", 2), ...userMessages("s9", 2)],
+  },
+  async () => {
+    const ok = await call(resultPOST, { sessionId: "s1", taskCode: "TASK_1_DESERT", finalRanking: AI_RANK, complete: true });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    const early = await call(resultPOST, { sessionId: "s9", taskCode: "TASK_1_DESERT", finalRanking: AI_RANK, complete: true });
+    assert.equal(early.status, 409, "10분 전에는 여전히 10턴이 필요하다");
+  },
+));

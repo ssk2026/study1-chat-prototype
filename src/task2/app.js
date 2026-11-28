@@ -462,9 +462,23 @@
     input.placeholder = "메시지를 입력하세요";
     $("#composerNote").textContent = "AI와 자유롭게 의견을 나눠 주세요.";
   }
+  // 과제 1처럼 전체 화면으로 진행합니다. 브라우저는 클릭 직후에만 전체 화면을 허용하므로,
+  // 코드 확인·과제 시작 버튼과 페이지의 첫 클릭에서 요청합니다 (과제 1에서 넘어오면 페이지 이동으로 전체 화면이 풀리기 때문).
+  function requestStudyFullscreen() {
+    if (document.fullscreenElement || window.ResearchAPI.isSimulation()) return;
+    const root = document.documentElement,
+      request = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (!request) return;
+    try {
+      const result = request.call(root, { navigationUI: "hide" });
+      result?.catch?.(() => {});
+    } catch {}
+  }
+  document.addEventListener("pointerdown", requestStudyFullscreen, { once: true });
   $("#task2IntroStart").addEventListener("click", (event) => {
     if (window.ResearchAPI.isSimulation()) return;
     event.preventDefault();
+    requestStudyFullscreen();
     showInitialOpinion();
   });
   if (window.ResearchAPI.isSimulation()) {
@@ -517,6 +531,7 @@
   });
   $("#task2CodeForm").addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (e.isTrusted) requestStudyFullscreen();
     const code = $("#task2CodeInput").value.trim();
     if (!/^\d{8}$/.test(code)) return codeError("참가자 코드는 숫자 8자리로 입력해 주세요.");
     $("#task2CodeSubmit").disabled = true;

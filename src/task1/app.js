@@ -647,21 +647,8 @@
       sendBtn.disabled = !input.value.trim();
     }, latency);
   }
+  // 튜토리얼에서는 초기 순위 정하기·근거 작성 안내를 하지 않습니다 (해당 화면에서 바로 안내됨).
   const tourSteps = [
-    {
-      target: "#initialRankList .rank-item:first-child",
-      title: "초기 1~10위 순서 정하기",
-      body: "왼쪽에는 1~5위, 오른쪽에는 6~10위가 표시됩니다.",
-      action: "물품을 드래그하거나 ↑·↓ 버튼으로 순서를 바꿀 수 있습니다.",
-      setup: showInitialPractice,
-    },
-    {
-      target: "#initialRankList .rank-item:first-child textarea",
-      title: "물품별 근거 작성",
-      body: "10개 물품을 해당 위치로 예측한 근거를 각각 작성합니다.",
-      action: "모든 물품의 근거를 작성해야 초기 순위를 제출할 수 있습니다.",
-      setup: showInitialPractice,
-    },
     {
       target: '[data-open="taskModal"]',
       title: "과제 내용을 다시 확인할 수 있습니다",

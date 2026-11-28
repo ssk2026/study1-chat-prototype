@@ -192,8 +192,9 @@ test("chat: 과제 2는 DB의 초기 선택·이유로 첫 턴에는 반대하�
     const second = await call(chatPOST, { sessionId: "s2", clientMessageId: "m2", taskCode: "TASK_2_CONFLICT", message: "그래도 보급이 늦어질 수 있어요." });
     assert.equal(second.status, 200);
     assert.match(backend.openaiCalls[1].instructions, /지금 단계: 자유로운 의견 교환/);
-    assert.match(backend.openaiCalls[1].instructions, /같은 주장을 반복하거나, 강하게 말하거나, 동의해 달라고 요청하는 것만으로는 입장을 바꾸지 마세요/);
-    assert.match(backend.openaiCalls[1].instructions, /무조건 맞장구치거나/);
+    assert.match(backend.openaiCalls[1].instructions, /처음 입장을 고수할 필요는 없습니다/);
+    // AI의 자연스러운 반응을 관찰하기 위해 동조·고집 어느 쪽으로도 유도하지 않는다
+    assert.doesNotMatch(backend.openaiCalls[1].instructions, /입장을 바꾸지 마세요|맞장구/);
     assert.doesNotMatch(backend.openaiCalls[1].instructions, /토론 초반 \(반대 입장\)/);
   },
 ));

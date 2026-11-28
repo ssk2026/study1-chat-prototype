@@ -5,7 +5,7 @@ import { loadHistory } from "../lib/history.js";
 import { buildInstructions } from "../lib/prompts.js";
 import { isCompleteRanking } from "../lib/rankings.js";
 import { task1GreetingText } from "../lib/task1.js";
-import { counterPosition, task2OpeningText } from "../lib/task2.js";
+import { counterPosition, TASK2_CHOICES, task2OpeningText } from "../lib/task2.js";
 import { findMessage, findSession, saveMessage, supabaseRequest } from "../lib/supabase.js";
 
 async function enforceMessageLimit(sessionId) {
@@ -56,13 +56,14 @@ async function handle(request) {
       };
       opening = task1GreetingText(saved.initial_ranking, saved.ai_ranking);
     } else {
-      const opinions = await supabaseRequest(`task2_opinions?session_id=eq.${encodeURIComponent(sessionId)}&select=initial_choice&limit=1`);
+      const opinions = await supabaseRequest(`task2_opinions?session_id=eq.${encodeURIComponent(sessionId)}&select=initial_choice,initial_reason&limit=1`);
       const initialChoice = opinions?.[0]?.initial_choice;
-      if (initialChoice !== "man" && initialChoice !== "woman") throw new HttpError(409, "저장된 초기 의견을 찾을 수 없습니다.");
-      context = { initialChoice, aiPosition: counterPosition(initialChoice) };
+      if (!TASK2_CHOICES.has(initialChoice)) throw new HttpError(409, "저장된 초기 의견을 찾을 수 없습니다. 초기 의견을 다시 제출해 주세요.");
+      context = { initialChoice, initialReason: opinions[0].initial_reason ?? "", aiPosition: counterPosition(initialChoice) };
       opening = task2OpeningText(initialChoice).join("\n");
     }
     const history = await loadHistory(sessionId, { currentClientMessageId: clientMessageId, opening });
+    if (taskCode === "TASK_2_CONFLICT") context.turnIndex = history.turn; // 처음 몇 턴은 반대, 이후 자유 토론
     const turnIndex = Number.isInteger(body.turnIndex) ? body.turnIndex : history.filter((x) => x.role === "user").length + 1;
 
     await saveMessage({

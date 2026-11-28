@@ -47,10 +47,10 @@ docs/DEPLOYMENT.md    GitHub·Supabase·Vercel 연결 절차
 
 ## 화면 수정과 확인
 
-화면은 `src/` 에서 수정하고 `npm run build` 로 `dist/` 를 다시 만드세요. `dist/` 를 직접 고치면 다음 빌드 때 덮어써집니다. 빌드 결과물도 함께 커밋해야 Vercel에 반영됩니다.
+화면은 `src/` 에서 수정하고 `npm run build:dist` 로 `dist/` 를 다시 만드세요. `dist/` 를 직접 고치면 다음 빌드 때 덮어써집니다. 빌드 결과물(`dist/`)도 함께 커밋해야 Vercel에 반영됩니다. Vercel은 빌드 명령 없이 저장소의 `dist/`를 그대로 배포하므로, `package.json`에 `build`라는 이름의 스크립트를 추가하지 마세요(Vercel이 배포 때 자동 실행하고 `public/` 폴더를 찾다가 실패합니다).
 
 ```bash
-npm run build   # src/ → dist/
+npm run build:dist   # src/ → dist/
 npm run check   # dist/ 가 src/ 와 일치하는지, 문법 검사, API·단위 테스트
 ```
 

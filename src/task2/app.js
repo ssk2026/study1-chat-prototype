@@ -58,7 +58,27 @@
       at: new Date().toISOString(),
     });
   }
+  // 저장·불러오기가 0.3초 넘게 걸리면 "잠시만 기다려 주세요" 화면을 띄웁니다 (과제 1과 같은 방식).
+  let loadingDepth = 0,
+    loadingTimer = null;
+  function showLoading(message = "잠시만 기다려 주세요.") {
+    loadingDepth += 1;
+    $("#loadingTitle").textContent = message;
+    if (loadingDepth > 1) return;
+    clearTimeout(loadingTimer);
+    loadingTimer = setTimeout(() => ($("#loadingLayer").hidden = false), 300);
+  }
+  function hideLoading() {
+    if (!loadingDepth) return;
+    loadingDepth -= 1;
+    if (loadingDepth) return;
+    clearTimeout(loadingTimer);
+    loadingTimer = null;
+    $("#loadingLayer").hidden = true;
+  }
   function setStage(id, step) {
+    // 과제 완료는 전체 화면으로 보여 줍니다.
+    $("#task2CompleteLayer").hidden = id !== "completeStage";
     ["initialStage", "discussionStage", "finalStage", "completeStage"].forEach(
       (x) => (document.getElementById(x).hidden = x !== id),
     );
@@ -172,6 +192,7 @@
     updateDiscussionProgress();
   }
   function showInitialOpinion() {
+    startInitialTimer();
     state.phase = "initial_opinion";
     $("#task2IntroLayer").hidden = true;
     document.body.classList.add("task2-initial-mode", "opinion-open");
@@ -188,19 +209,23 @@
     };
     state.aiPosition = counterPosition(initialChoice);
     try {
+      showLoading("초기 의견을 저장하고 있습니다.");
       const saved = await window.ResearchAPI.saveResult(state, {
         taskCode: "TASK_2_CONFLICT",
         conditionCode: state.condition,
         result: { initialChoice, initialReason },
       });
       if (saved?.aiPosition) state.aiPosition = saved.aiPosition;
+      hideLoading();
     } catch (error) {
+      hideLoading();
       $("#submitInitial").disabled = false;
       showToast(`초기 의견을 저장하지 못했습니다: ${error.message}`);
       return;
     }
     state.phase = "discussion";
     state.discussionTurns = 0;
+    startDiscussionTimer();
     document.body.classList.remove("task2-initial-mode");
     setPanel(true);
     state.events.push({
@@ -267,15 +292,17 @@
   }
   function beginFinal() {
     const requiredTurns = window.ResearchAPI.isSimulation() ? 1 : 10;
-    if (state.discussionTurns < requiredTurns) {
+    // 대화 시간(10분)이 끝났으면 10턴을 채우지 않아도 최종 제출로 넘어갈 수 있습니다.
+    if (state.discussionTurns < requiredTurns && !state.discussionTimeUp) {
       showToast(
         window.ResearchAPI.isSimulation()
           ? "시뮬레이션에서는 AI와 한 번 이상 대화해 주세요."
-          : "최소 10회 이상 대화하셔야 합니다.",
+          : "최소 10회 이상 대화하시거나, 대화 시간(10분)이 끝난 뒤에 최종 의견을 작성할 수 있습니다.",
       );
       return;
     }
     state.phase = "final_opinion";
+    stopCountdown();
     finalChoice = state.initialOpinion.choice;
     renderChoices("#finalChoices", finalChoice, selectFinal);
     $("#finalReason").value = "";
@@ -295,6 +322,7 @@
       changed: finalChoice !== state.initialOpinion.choice,
     };
     try {
+      showLoading("최종 의견을 저장하고 있습니다.");
       const saved = await window.ResearchAPI.saveResult(state, {
         taskCode: "TASK_2_CONFLICT",
         conditionCode: state.condition,
@@ -309,13 +337,16 @@
         state.nextTask = saved.nextTask;
         postSurveyUrl = saved.postSurveyUrl || postSurveyUrl;
       }
+      hideLoading();
     } catch (error) {
+      hideLoading();
       $("#submitFinal").disabled = false;
       showToast(`최종 의견을 저장하지 못했습니다: ${error.message}`);
       return;
     }
     state.phase = "complete";
     state.completedAt = state.finalOpinion.submittedAt;
+    stopCountdown();
     configureSurvey();
     state.events.push({ type: "final_opinion_submitted", ...state.finalOpinion, at: state.completedAt });
     setStage("completeStage", 4);
@@ -369,10 +400,50 @@
     showToast("과제 2 데이터를 내보냈습니다.");
   }
   $("#exportTop").addEventListener("click", exportData);
-  setInterval(() => {
-    const s = Math.floor((Date.now() - startedAt.getTime()) / 1000);
-    $("#timer").textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-  }, 1000);
+  // ---- 단계별 제한시간 (과제 1과 같은 방식: 남은 시간을 보여 주고, 끝나면 안내만 하고 입력은 막지 않음) ----
+  const INITIAL_SECONDS = 5 * 60,
+    DISCUSSION_SECONDS = 10 * 60;
+  let timerHandle = null,
+    timerDeadline = 0;
+  function startCountdown(seconds, startedAtIso, onExpire) {
+    clearInterval(timerHandle);
+    const start = startedAtIso && Number.isFinite(Date.parse(startedAtIso)) ? Date.parse(startedAtIso) : Date.now();
+    timerDeadline = start + seconds * 1000;
+    let expired = false;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((timerDeadline - Date.now()) / 1000));
+      $("#timer").textContent = `남은 시간 ${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`;
+      $("#timer").classList.toggle("ending", left <= 60);
+      if (left === 0 && !expired) {
+        expired = true;
+        clearInterval(timerHandle);
+        onExpire();
+      }
+    };
+    tick();
+    timerHandle = setInterval(tick, 250);
+  }
+  function stopCountdown() {
+    clearInterval(timerHandle);
+    timerHandle = null;
+    $("#timer").textContent = "";
+    $("#timer").classList.remove("ending");
+  }
+  function startInitialTimer() {
+    startCountdown(INITIAL_SECONDS, null, () => {
+      state.events.push({ type: "initial_time_expired", at: new Date().toISOString() });
+      showToast("초기 의견 작성 시간(5분)이 끝났습니다. 입력을 마친 뒤 제출해 주세요.");
+    });
+  }
+  function startDiscussionTimer(startedAtIso = null) {
+    state.discussionTimeUp = false;
+    startCountdown(DISCUSSION_SECONDS, startedAtIso, () => {
+      state.discussionTimeUp = true;
+      state.events.push({ type: "discussion_time_expired", turns: state.discussionTurns, at: new Date().toISOString() });
+      showToast("대화 시간(10분)이 끝났습니다. '대화 후 최종 동의 여부 정하기'를 눌러 최종 의견을 제출해 주세요.");
+      $("#finalHint").textContent = "대화 시간이 끝났습니다. 대화 횟수와 관계없이 최종 의견을 제출할 수 있습니다.";
+    });
+  }
   function showPreviewChat() {
     document.body.classList.remove("task2-initial-mode");
     $("#task2IntroLayer").hidden = true;
@@ -380,6 +451,7 @@
     state.initialOpinion = { choice: "agree", label: labels.agree, reason: "보행자는 위험을 선택하지 않았기 때문에 다수를 살려야 한다고 생각합니다. (미리보기 예시)", submittedAt: new Date().toISOString() };
     state.aiPosition = "disagree";
     state.phase = "discussion";
+    startDiscussionTimer();
     state.discussionTurns = 0;
     renderInitialComparison("agree", "disagree");
     $("#initialInstructionMessage")?.remove();
@@ -448,6 +520,7 @@
     const code = $("#task2CodeInput").value.trim();
     if (!/^\d{8}$/.test(code)) return codeError("참가자 코드는 숫자 8자리로 입력해 주세요.");
     $("#task2CodeSubmit").disabled = true;
+    showLoading("참가자 정보를 확인하고 있습니다.");
     try {
       const data = await window.ResearchAPI.startParticipant(state, { code, taskCode: "TASK_2_CONFLICT" });
       state.participantId = code;
@@ -461,6 +534,7 @@
     } catch (error) {
       codeError(error.message);
     } finally {
+      hideLoading();
       $("#task2CodeSubmit").disabled = false;
     }
   });
@@ -505,6 +579,7 @@
     if (state.nextTask !== "TASK_1_DESERT") window.ResearchAPI.recordSurveyClick(state.participantId);
   });
   function showAlreadyCompleted() {
+    stopCountdown();
     configureSurvey();
     state.phase = "complete";
     setPanel(true);
@@ -522,6 +597,8 @@
     state.initialOpinion = { choice, label: labels[choice], reason: resume.opinion.initial_reason ?? "", submittedAt: resume.session?.started_at ?? null, restored: true };
     state.aiPosition = resume.opinion.ai_position || counterPosition(choice);
     state.phase = "discussion";
+    // 새로고침해도 대화 제한시간은 초기 의견을 제출한 시각부터 이어서 셉니다.
+    startDiscussionTimer(resume.opinion.updated_at ?? null);
     document.body.classList.remove("task2-initial-mode");
     setPanel(true);
     renderInitialComparison(choice, state.aiPosition);

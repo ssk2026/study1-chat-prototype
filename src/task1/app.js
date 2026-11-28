@@ -246,7 +246,7 @@
       kicker: "STUDY 1 · 2단계",
       title: "AI와의 대화를 시작하겠습니다",
       body: "왼쪽에서 서로의 초기 1~10위를 비교하고 자유롭게 대화해 주세요.",
-      note: "제한시간은 10분이며, AI와 최소 10턴 대화해야 최종 순위를 제출할 수 있습니다.",
+      note: "제한시간은 10분이며, AI와 최소 10턴 대화해야 최종 순위를 제출할 수 있습니다. 10분이 지나면 대화 횟수와 관계없이 제출할 수 있습니다.",
       button: "AI와의 대화 시작",
     },
     final: {
@@ -421,7 +421,9 @@
     }
     if (state.phase === "collaboration") {
       $("#submitFinalRank").disabled = false;
-      $("#collabHint").textContent = "대화를 마친 뒤 최종 순위를 제출해 주세요.";
+      $("#collabHint").textContent = state.discussionTimeUp
+        ? "대화 시간이 끝났습니다. 대화 횟수와 관계없이 최종 순위를 제출할 수 있습니다."
+        : "대화를 마친 뒤 최종 순위를 제출해 주세요.";
     }
   }
   function renderAllRanks() {
@@ -507,12 +509,17 @@
       );
     }
     input.focus();
+    state.discussionTimeUp = false;
     startTimer(
       600,
       "AI와의 대화",
       () => {
         stopTimer();
-        showToast("대화 시간이 종료되었습니다. 최종 입력을 확인하고 제출해 주세요.");
+        // 대화 시간(10분)이 끝나면 10턴을 채우지 않아도 최종 순위를 제출할 수 있습니다.
+        state.discussionTimeUp = true;
+        event("discussion_time_expired", { turns: state.itemDecisions.length });
+        $("#collabHint").textContent = "대화 시간이 끝났습니다. 대화 횟수와 관계없이 최종 순위를 제출할 수 있습니다.";
+        showToast("대화 시간(10분)이 끝났습니다. 최종 순위를 확인하고 제출해 주세요.");
       },
       resume?.stageStartedAt || null,
     );
@@ -530,11 +537,11 @@
   async function submitFinal() {
     if (state.phase !== "collaboration") return;
     const requiredTurns = window.ResearchAPI.isSimulation() ? 1 : minimumDiscussionTurns;
-    if (state.itemDecisions.length < requiredTurns) {
+    if (state.itemDecisions.length < requiredTurns && !state.discussionTimeUp) {
       showToast(
         window.ResearchAPI.isSimulation()
           ? "시뮬레이션에서는 AI와 한 번 이상 대화해 주세요."
-          : "최소 10회 이상 대화하셔야 합니다.",
+          : "최소 10회 이상 대화하시거나, 대화 시간(10분)이 끝난 뒤에 제출할 수 있습니다.",
       );
       return;
     }
@@ -680,14 +687,14 @@
       target: "#collabHint",
       title: "AI와 최소 10턴 대화하기",
       body: "참가자가 메시지를 보내고 AI의 답변을 받으면 대화 1턴이 완료됩니다.",
-      action: "최소 10턴을 완료해야 최종 순위 제출 버튼이 활성화됩니다.",
+      action: "최소 10턴을 완료하거나 대화 시간 10분이 지나면 최종 순위를 제출할 수 있습니다.",
       setup: showCollabPreview,
     },
     {
       target: "#consensusRankList .rank-item:first-child",
       title: "최종 1~10위 작성",
       body: "오른쪽에서 최종 물품 순서를 대화 중에 수정할 수 있습니다.",
-      action: "AI와 최소 10턴 대화하면 최종 순위를 제출할 수 있습니다.",
+      action: "AI와 최소 10턴 대화하거나 10분이 지나면 최종 순위를 제출할 수 있습니다.",
       setup: showCollabPreview,
     },
     {

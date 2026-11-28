@@ -44,6 +44,7 @@ button {
 .app {
   display: grid;
   grid-template-columns: 400px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
 .sidebar {
@@ -232,6 +233,8 @@ button {
 }
 .main {
   min-width: 0;
+  min-height: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
   position: relative;
@@ -281,6 +284,11 @@ body.opinion-open .main {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.timer.ending {
+  color: #b42318;
 }
 .pill-button {
   border: 1px solid var(--line);
@@ -297,6 +305,7 @@ body.opinion-open .main {
 }
 .conversation {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   scroll-behavior: smooth;
 }
@@ -1101,7 +1110,7 @@ body.task2-initial-mode #initialStage .panel-action {
     padding: 0 10px;
   }
   .timer {
-    display: none;
+    font-size: 12px;
   }
   .top-actions .pill-button:last-child {
     display: none;
@@ -1239,4 +1248,75 @@ body.task2-initial-mode #initialStage .panel-action {
   font-size: 18px;
   font-weight: 800;
   line-height: 1.6;
+}
+
+/* 과제 완료: 전체 화면 */
+.task2-complete-layer {
+  z-index: 60;
+}
+.task2-complete-card {
+  max-width: 560px;
+  text-align: center;
+}
+.task2-complete-card .complete {
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.task2-complete-card h3 {
+  font-size: 24px;
+}
+
+/* 로딩 (과제 1과 같은 모양) */
+.loading-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(238, 243, 241, 0.94);
+  backdrop-filter: blur(7px);
+}
+.loading-layer[hidden] {
+  display: none;
+}
+.loading-card {
+  width: min(440px, 100%);
+  padding: 42px 34px;
+  border: 1px solid #d4e0db;
+  border-radius: 22px;
+  background: #fff;
+  text-align: center;
+  box-shadow: 0 24px 70px rgba(18, 38, 30, 0.15);
+}
+.loading-spinner {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 22px;
+  border: 5px solid #dcece6;
+  border-top-color: var(--brand);
+  border-radius: 50%;
+  animation: loading-spin 0.8s linear infinite;
+}
+.loading-card h2 {
+  margin: 0 0 10px;
+  font-size: 22px;
+}
+.loading-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.65;
+}
+@keyframes loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading-spinner {
+    animation-duration: 2.4s;
+  }
 }

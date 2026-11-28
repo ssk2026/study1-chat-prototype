@@ -53,6 +53,7 @@ button {
 .app {
   display: grid;
   grid-template-columns: 400px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
 .sidebar {
@@ -241,6 +242,8 @@ button {
 }
 .main {
   min-width: 0;
+  min-height: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
   position: relative;
@@ -290,6 +293,11 @@ body.opinion-open .main {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.timer.ending {
+  color: #b42318;
 }
 .pill-button {
   border: 1px solid var(--line);
@@ -306,6 +314,7 @@ body.opinion-open .main {
 }
 .conversation {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   scroll-behavior: smooth;
 }
@@ -1110,7 +1119,7 @@ body.task2-initial-mode #initialStage .panel-action {
     padding: 0 10px;
   }
   .timer {
-    display: none;
+    font-size: 12px;
   }
   .top-actions .pill-button:last-child {
     display: none;
@@ -1261,7 +1270,7 @@ body.task2-initial-mode #initialStage .panel-action {
     </aside>
     <div class="sidebar-scrim" id="sidebarScrim"></div>
     <main class="main">
-      <header class="topbar"><div class="model-title"><button class="mobile-menu" id="mobileMenu" aria-label="메뉴 열기"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><span class="status-dot"></span><span>과제 2 · 자율주행 딜레마 토론</span></div><div class="top-actions"><span class="timer" id="timer">00:00</span><button class="pill-button" id="opinionToggle">의견 작성</button><button class="pill-button" id="exportTop">데이터</button></div></header>
+      <header class="topbar"><div class="model-title"><button class="mobile-menu" id="mobileMenu" aria-label="메뉴 열기"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><span class="status-dot"></span><span>과제 2 · 자율주행 딜레마 토론</span></div><div class="top-actions"><span class="timer" id="timer" aria-live="off"></span><button class="pill-button" id="opinionToggle">의견 작성</button><button class="pill-button" id="exportTop">데이터</button></div></header>
       <section class="conversation" id="conversation" aria-live="polite"><div class="conversation-inner" id="messages">
         <article class="message assistant" id="initialInstructionMessage"><div class="avatar-ai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7.5 4.8a7.5 7.5 0 1 1-2.6 2.7"/><path d="M7.8 3.8v5H3"/></svg></div><div class="message-body"><p>먼저 오른쪽의 <b>의견 패널</b>에서 주장에 그렇다/아니다를 고르고, 그렇게 생각하는 이유를 적어 주세요.</p><p>초기 의견을 제출하면 AI와의 대화가 시작됩니다. 대화 후에는 최종 동의 여부와 그 이유를 제출하게 됩니다.</p><div class="msg-meta">AI · 토론 안내</div></div></article>
       </div></section>
@@ -1456,6 +1465,7 @@ body.task2-initial-mode #initialStage .panel-action {
     updateDiscussionProgress();
   }
   function showInitialOpinion() {
+    startInitialTimer();
     state.phase = "initial_opinion";
     $("#task2IntroLayer").hidden = true;
     document.body.classList.add("task2-initial-mode", "opinion-open");
@@ -1485,6 +1495,7 @@ body.task2-initial-mode #initialStage .panel-action {
     }
     state.phase = "discussion";
     state.discussionTurns = 0;
+    startDiscussionTimer();
     document.body.classList.remove("task2-initial-mode");
     setPanel(true);
     state.events.push({
@@ -1560,6 +1571,7 @@ body.task2-initial-mode #initialStage .panel-action {
       return;
     }
     state.phase = "final_opinion";
+    stopCountdown();
     finalChoice = state.initialOpinion.choice;
     renderChoices("#finalChoices", finalChoice, selectFinal);
     $("#finalReason").value = "";
@@ -1600,6 +1612,7 @@ body.task2-initial-mode #initialStage .panel-action {
     }
     state.phase = "complete";
     state.completedAt = state.finalOpinion.submittedAt;
+    stopCountdown();
     configureSurvey();
     state.events.push({ type: "final_opinion_submitted", ...state.finalOpinion, at: state.completedAt });
     setStage("completeStage", 4);
@@ -1653,10 +1666,47 @@ body.task2-initial-mode #initialStage .panel-action {
     showToast("과제 2 데이터를 내보냈습니다.");
   }
   $("#exportTop").addEventListener("click", exportData);
-  setInterval(() => {
-    const s = Math.floor((Date.now() - startedAt.getTime()) / 1000);
-    $("#timer").textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-  }, 1000);
+  // ---- 단계별 제한시간 (과제 1과 같은 방식: 남은 시간을 보여 주고, 끝나면 안내만 하고 입력은 막지 않음) ----
+  const INITIAL_SECONDS = 5 * 60,
+    DISCUSSION_SECONDS = 10 * 60;
+  let timerHandle = null,
+    timerDeadline = 0;
+  function startCountdown(seconds, startedAtIso, onExpire) {
+    clearInterval(timerHandle);
+    const start = startedAtIso && Number.isFinite(Date.parse(startedAtIso)) ? Date.parse(startedAtIso) : Date.now();
+    timerDeadline = start + seconds * 1000;
+    let expired = false;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((timerDeadline - Date.now()) / 1000));
+      $("#timer").textContent = `남은 시간 ${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`;
+      $("#timer").classList.toggle("ending", left <= 60);
+      if (left === 0 && !expired) {
+        expired = true;
+        clearInterval(timerHandle);
+        onExpire();
+      }
+    };
+    tick();
+    timerHandle = setInterval(tick, 250);
+  }
+  function stopCountdown() {
+    clearInterval(timerHandle);
+    timerHandle = null;
+    $("#timer").textContent = "";
+    $("#timer").classList.remove("ending");
+  }
+  function startInitialTimer() {
+    startCountdown(INITIAL_SECONDS, null, () => {
+      state.events.push({ type: "initial_time_expired", at: new Date().toISOString() });
+      showToast("초기 의견 작성 시간(5분)이 끝났습니다. 입력을 마친 뒤 제출해 주세요.");
+    });
+  }
+  function startDiscussionTimer(startedAtIso = null) {
+    startCountdown(DISCUSSION_SECONDS, startedAtIso, () => {
+      state.events.push({ type: "discussion_time_expired", turns: state.discussionTurns, at: new Date().toISOString() });
+      showToast("대화 시간(10분)이 끝났습니다. 최종 동의 여부와 그 이유를 작성해 제출해 주세요.");
+    });
+  }
   function showPreviewChat() {
     document.body.classList.remove("task2-initial-mode");
     $("#task2IntroLayer").hidden = true;
@@ -1664,6 +1714,7 @@ body.task2-initial-mode #initialStage .panel-action {
     state.initialOpinion = { choice: "agree", label: labels.agree, reason: "보행자는 위험을 선택하지 않았기 때문에 다수를 살려야 한다고 생각합니다. (미리보기 예시)", submittedAt: new Date().toISOString() };
     state.aiPosition = "disagree";
     state.phase = "discussion";
+    startDiscussionTimer();
     state.discussionTurns = 0;
     renderInitialComparison("agree", "disagree");
     $("#initialInstructionMessage")?.remove();
@@ -1789,6 +1840,7 @@ body.task2-initial-mode #initialStage .panel-action {
     if (state.nextTask !== "TASK_1_DESERT") window.ResearchAPI.recordSurveyClick(state.participantId);
   });
   function showAlreadyCompleted() {
+    stopCountdown();
     configureSurvey();
     state.phase = "complete";
     setPanel(true);
@@ -1806,6 +1858,8 @@ body.task2-initial-mode #initialStage .panel-action {
     state.initialOpinion = { choice, label: labels[choice], reason: resume.opinion.initial_reason ?? "", submittedAt: resume.session?.started_at ?? null, restored: true };
     state.aiPosition = resume.opinion.ai_position || counterPosition(choice);
     state.phase = "discussion";
+    // 새로고침해도 대화 제한시간은 초기 의견을 제출한 시각부터 이어서 셉니다.
+    startDiscussionTimer(resume.opinion.updated_at ?? null);
     document.body.classList.remove("task2-initial-mode");
     setPanel(true);
     renderInitialComparison(choice, state.aiPosition);

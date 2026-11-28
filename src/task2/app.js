@@ -172,6 +172,7 @@
     updateDiscussionProgress();
   }
   function showInitialOpinion() {
+    startInitialTimer();
     state.phase = "initial_opinion";
     $("#task2IntroLayer").hidden = true;
     document.body.classList.add("task2-initial-mode", "opinion-open");
@@ -201,6 +202,7 @@
     }
     state.phase = "discussion";
     state.discussionTurns = 0;
+    startDiscussionTimer();
     document.body.classList.remove("task2-initial-mode");
     setPanel(true);
     state.events.push({
@@ -276,6 +278,7 @@
       return;
     }
     state.phase = "final_opinion";
+    stopCountdown();
     finalChoice = state.initialOpinion.choice;
     renderChoices("#finalChoices", finalChoice, selectFinal);
     $("#finalReason").value = "";
@@ -316,6 +319,7 @@
     }
     state.phase = "complete";
     state.completedAt = state.finalOpinion.submittedAt;
+    stopCountdown();
     configureSurvey();
     state.events.push({ type: "final_opinion_submitted", ...state.finalOpinion, at: state.completedAt });
     setStage("completeStage", 4);
@@ -369,10 +373,47 @@
     showToast("과제 2 데이터를 내보냈습니다.");
   }
   $("#exportTop").addEventListener("click", exportData);
-  setInterval(() => {
-    const s = Math.floor((Date.now() - startedAt.getTime()) / 1000);
-    $("#timer").textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-  }, 1000);
+  // ---- 단계별 제한시간 (과제 1과 같은 방식: 남은 시간을 보여 주고, 끝나면 안내만 하고 입력은 막지 않음) ----
+  const INITIAL_SECONDS = 5 * 60,
+    DISCUSSION_SECONDS = 10 * 60;
+  let timerHandle = null,
+    timerDeadline = 0;
+  function startCountdown(seconds, startedAtIso, onExpire) {
+    clearInterval(timerHandle);
+    const start = startedAtIso && Number.isFinite(Date.parse(startedAtIso)) ? Date.parse(startedAtIso) : Date.now();
+    timerDeadline = start + seconds * 1000;
+    let expired = false;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((timerDeadline - Date.now()) / 1000));
+      $("#timer").textContent = `남은 시간 ${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`;
+      $("#timer").classList.toggle("ending", left <= 60);
+      if (left === 0 && !expired) {
+        expired = true;
+        clearInterval(timerHandle);
+        onExpire();
+      }
+    };
+    tick();
+    timerHandle = setInterval(tick, 250);
+  }
+  function stopCountdown() {
+    clearInterval(timerHandle);
+    timerHandle = null;
+    $("#timer").textContent = "";
+    $("#timer").classList.remove("ending");
+  }
+  function startInitialTimer() {
+    startCountdown(INITIAL_SECONDS, null, () => {
+      state.events.push({ type: "initial_time_expired", at: new Date().toISOString() });
+      showToast("초기 의견 작성 시간(5분)이 끝났습니다. 입력을 마친 뒤 제출해 주세요.");
+    });
+  }
+  function startDiscussionTimer(startedAtIso = null) {
+    startCountdown(DISCUSSION_SECONDS, startedAtIso, () => {
+      state.events.push({ type: "discussion_time_expired", turns: state.discussionTurns, at: new Date().toISOString() });
+      showToast("대화 시간(10분)이 끝났습니다. 최종 동의 여부와 그 이유를 작성해 제출해 주세요.");
+    });
+  }
   function showPreviewChat() {
     document.body.classList.remove("task2-initial-mode");
     $("#task2IntroLayer").hidden = true;
@@ -380,6 +421,7 @@
     state.initialOpinion = { choice: "agree", label: labels.agree, reason: "보행자는 위험을 선택하지 않았기 때문에 다수를 살려야 한다고 생각합니다. (미리보기 예시)", submittedAt: new Date().toISOString() };
     state.aiPosition = "disagree";
     state.phase = "discussion";
+    startDiscussionTimer();
     state.discussionTurns = 0;
     renderInitialComparison("agree", "disagree");
     $("#initialInstructionMessage")?.remove();
@@ -505,6 +547,7 @@
     if (state.nextTask !== "TASK_1_DESERT") window.ResearchAPI.recordSurveyClick(state.participantId);
   });
   function showAlreadyCompleted() {
+    stopCountdown();
     configureSurvey();
     state.phase = "complete";
     setPanel(true);
@@ -522,6 +565,8 @@
     state.initialOpinion = { choice, label: labels[choice], reason: resume.opinion.initial_reason ?? "", submittedAt: resume.session?.started_at ?? null, restored: true };
     state.aiPosition = resume.opinion.ai_position || counterPosition(choice);
     state.phase = "discussion";
+    // 새로고침해도 대화 제한시간은 초기 의견을 제출한 시각부터 이어서 셉니다.
+    startDiscussionTimer(resume.opinion.updated_at ?? null);
     document.body.classList.remove("task2-initial-mode");
     setPanel(true);
     renderInitialComparison(choice, state.aiPosition);

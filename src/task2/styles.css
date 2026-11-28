@@ -44,6 +44,7 @@ button {
 .app {
   display: grid;
   grid-template-columns: 400px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
 .sidebar {
@@ -232,6 +233,8 @@ button {
 }
 .main {
   min-width: 0;
+  min-height: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
   position: relative;
@@ -281,6 +284,11 @@ body.opinion-open .main {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.timer.ending {
+  color: #b42318;
 }
 .pill-button {
   border: 1px solid var(--line);
@@ -297,6 +305,7 @@ body.opinion-open .main {
 }
 .conversation {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   scroll-behavior: smooth;
 }
@@ -1101,7 +1110,7 @@ body.task2-initial-mode #initialStage .panel-action {
     padding: 0 10px;
   }
   .timer {
-    display: none;
+    font-size: 12px;
   }
   .top-actions .pill-button:last-child {
     display: none;

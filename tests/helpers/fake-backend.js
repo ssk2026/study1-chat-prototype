@@ -13,7 +13,7 @@ process.env.NODE_ENV = "test";
 const PRIMARY_KEYS = { sessions: "id", task1_rankings: "session_id", task2_opinions: "session_id", participant_codes: "code", messages: "id", events: "id" };
 
 export function createBackend(seed = {}) {
-  const db = { sessions: [], messages: [], events: [], task1_rankings: [], task2_opinions: [], participant_codes: [], error_logs: [], ...structuredClone(seed) };
+  const db = { sessions: [], messages: [], events: [], task1_rankings: [], task2_opinions: [], participant_codes: [], error_logs: [], coders: [], coding_labels: [], codings: [], coding_status: [], ...structuredClone(seed) };
   const calls = [];
   const openaiCalls = [];
   let idCounter = 1;
@@ -45,7 +45,7 @@ export function createBackend(seed = {}) {
     if (table === "sessions") return { id: `sess-${idCounter++}`, status: "active", created_at: now, ...row };
     if (table === "messages") return { id: idCounter++, created_at: now, ...row };
     if (table === "participant_codes") return { status: "issued", task_code: "TASK_1_DESERT", condition_code: "B_AI_COLLABORATIVE_PREDICTION", task_plan: "1-2", task2_status: "not_started", ...row };
-    if (table === "events" || table === "error_logs") return { id: idCounter++, created_at: now, ...row };
+    if (table === "events" || table === "error_logs" || table === "codings") return { id: idCounter++, created_at: now, ...row };
     return { ...row };
   }
 
@@ -93,6 +93,11 @@ export function createBackend(seed = {}) {
         }
       }
       return prefer.includes("return=representation") ? out : null;
+    }
+    if (method === "DELETE") {
+      const removed = rows.filter(match);
+      db[table] = rows.filter((row) => !match(row));
+      return prefer.includes("return=representation") ? removed : null;
     }
     throw new Error(`fake-backend: 지원하지 않는 메서드 ${method}`);
   }

@@ -10,6 +10,7 @@ const PAGES = [
   { src: "src/task1", out: "dist/index.html" },
   { src: "src/task2", out: "dist/task2.html" },
   { src: "src/admin", out: "dist/admin.html" },
+  { src: "src/coding", out: "dist/coding.html" },
 ];
 const COPIES = [
   { src: "src/shared/research-api.js", out: "dist/research-api.js" },

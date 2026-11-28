@@ -8,6 +8,10 @@
   },
   "rewrites": [
     {
+      "source": "/api/health",
+      "destination": "/api/public-config?check=health"
+    },
+    {
       "source": "/",
       "destination": "/dist/index.html"
     },

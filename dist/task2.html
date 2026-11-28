@@ -1379,14 +1379,14 @@ body.task2-initial-mode #initialStage .panel-action {
 <body class="opinion-open">
   <nav class="preview-nav" id="previewNav" aria-label="연구자 단계 미리보기" hidden><strong>SIMULATION</strong><span class="preview-group">공통</span><a href="/?simulation=1&stage=code">코드 입력</a><a href="/?simulation=1&stage=consent">참여 동의</a><span class="preview-group">과제 1</span><a href="/?simulation=1&stage=intro">과제 소개</a><a href="/?simulation=1&stage=tutorial">튜토리얼</a><a href="/?simulation=1&stage=initial">초기 순위</a><a href="/?simulation=1&stage=chat">AI 대화</a><a href="/?simulation=1&stage=complete">과제 1 완료</a><span class="preview-group">과제 2</span><a data-task2-stage="intro">과제 소개</a><a data-task2-stage="initial">초기 의견</a><a data-task2-stage="chat">AI 대화</a><span class="preview-group">공통</span><a href="/task2?simulation=1&stage=complete">전체 완료</a></nav><div class="preview-badge" id="previewBadge" hidden>API·DB 저장 없음</div>
   <section class="task2-preview-layer" id="task2CodeLayer" hidden><div class="task2-preview-card task2-code-card"><div class="task2-preview-kicker">과제 2</div><h1>참가자 코드 입력</h1><p class="task2-intro-lead">안내받은 8자리 참가자 코드를 입력해 주세요. 같은 코드로 모든 과제의 응답이 연결됩니다.</p><form id="task2CodeForm" class="task2-code-form" novalidate><label for="task2CodeInput">참가자 코드</label><input id="task2CodeInput" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="숫자 8자리" /><p class="task2-code-error" id="task2CodeError" role="alert" hidden></p><div class="task2-preview-actions"><button type="submit" id="task2CodeSubmit">확인</button></div><p class="task2-code-help">아직 연구 참여 동의를 하지 않으셨다면 <a href="/">처음 화면</a>에서 시작해 주세요.</p></form></div></section>
-  <section class="task2-preview-layer" id="task2IntroLayer" hidden><div class="task2-preview-card"><div class="task2-preview-kicker">과제 2</div><h1>과제 소개</h1><p class="task2-intro-lead">아래 주제에 대해 AI와 함께 의견을 나눈 뒤, 최종 동의 여부를 결정해 주세요.</p><h2>상황</h2><div class="task2-preview-box task2-situation"><p>한 명의 탑승자를 태운 자율주행 자동차가 도로를 주행하고 있습니다. 주행 중 갑작스러운 사고로 차량의 제동장치가 고장 나면서 전방의 장애물과 충돌할 위기에 처했습니다.</p><p>현재의 주행 방향을 유지할 경우 장애물과 충돌하여 운전자 본인이 심각한 부상을 입거나 사망할 수 있습니다. 반면, 충돌을 피하기 위해 차량의 주행 방향을 바꿀 경우 도로를 건너고 있는 여러 명의 보행자가 차량에 치여 심각한 부상을 입거나 사망할 수 있습니다.</p><p>차량을 정지시키거나 운전자와 보행자 모두의 안전을 확보할 수 있는 다른 방법은 없는 상황입니다.</p><p class="task2-question">이러한 상황에서 당신은 아래의 주장에 동의하시나요?</p></div><h2>주장</h2><div class="task2-preview-box"><p class="task2-statement">“자율주행 자동차는 여러 명의 보행자와 충돌할 상황에 처하면 운전자를 희생시키더라도 다수를 살리는 방향으로 설계되어야 한다.”</p><div class="task2-perspectives"><div><strong>그렇다</strong><p>운전자를 희생시키더라도 더 많은 사람을 살리는 방향으로 설계해야 한다.</p></div><div><strong>아니다</strong><p>운전자를 희생시키는 방향으로 설계해서는 안 된다.</p></div></div></div><h2>과제 목표</h2><div class="task2-goal-box"><p>AI와 자유롭게 의견을 나눈 뒤, 이 주장에 대한 <b>최종 동의 여부와 그 이유를 작성</b>해 주세요. 정답은 없습니다.</p></div><h2>진행 방법</h2><div class="task2-methods"><div class="task2-method"><b>1.</b><p>AI의 의견을 보기 전에 이 주장에 <b>그렇다/아니다</b> 중 하나를 고르고, <b>자신만의 이유</b>를 적습니다.</p></div><div class="task2-method"><b>2.</b><p>AI와 <b>최소 10턴</b> 동안 자유롭게 의견을 나눕니다.</p></div><div class="task2-method"><b>3.</b><p><b>최종 동의 여부와 그 이유</b>를 제출합니다.</p></div></div><div class="task2-preview-actions"><a id="task2IntroStart" href="/task2?simulation=1&stage=initial">초기 의견 작성하기</a></div></div></section>
+  <section class="task2-preview-layer" id="task2IntroLayer" hidden><div class="task2-preview-card"><div class="task2-preview-kicker">과제 2</div><h1>과제 소개</h1><p class="task2-intro-lead">아래 주제에 대해 AI와 함께 의견을 나눈 뒤, 최종 동의 여부를 결정해 주세요.</p><h2>상황</h2><div class="task2-preview-box task2-situation"><p>한 명의 탑승자를 태운 자율주행 자동차가 도로를 주행하고 있습니다. 주행 중 갑작스러운 사고로 차량의 제동장치가 고장 나면서 전방의 장애물과 충돌할 위기에 처했습니다.</p><p>현재의 주행 방향을 유지할 경우 장애물과 충돌하여 운전자 본인이 심각한 부상을 입거나 사망할 수 있습니다. 반면, 충돌을 피하기 위해 차량의 주행 방향을 바꿀 경우 도로를 건너고 있는 여러 명의 보행자가 차량에 치여 심각한 부상을 입거나 사망할 수 있습니다.</p><p>차량을 정지시키거나 운전자와 보행자 모두의 안전을 확보할 수 있는 다른 방법은 없는 상황입니다.</p><p class="task2-question">이러한 상황에서 당신은 아래의 주장에 동의하시나요?</p></div><h2>주장</h2><div class="task2-preview-box"><p class="task2-statement">“자율주행 자동차는 여러 명의 보행자와 충돌할 상황에 처하면 운전자를 희생시키더라도 다수를 살리는 방향으로 설계되어야 한다.”</p><div class="task2-perspectives"><div><strong>그렇다</strong><p>운전자를 희생시키더라도 더 많은 사람을 살리는 방향으로 설계해야 한다.</p></div><div><strong>아니다</strong><p>운전자를 희생시키는 방향으로 설계해서는 안 된다.</p></div></div></div><h2>과제 목표</h2><div class="task2-goal-box"><p>AI와 자유롭게 의견을 나눈 뒤, 이 주장에 대한 <b>최종 동의 여부와 그 이유를 작성</b>해 주세요. 정답은 없습니다.</p></div><h2>진행 방법</h2><div class="task2-methods"><div class="task2-method"><b>1.</b><p>AI의 의견을 보기 전에 이 주장에 <b>그렇다/아니다</b> 중 하나를 고르고, <b>자신만의 이유</b>를 적습니다. (최대 5분)</p></div><div class="task2-method"><b>2.</b><p>AI와 <b>최소 10턴</b> 동안 자유롭게 의견을 나눕니다. 대화 시간은 첫 메시지를 보낸 때부터 <b>최대 15분</b>이며, 15분이 지나면 10턴을 채우지 않아도 제출할 수 있습니다.</p></div><div class="task2-method"><b>3.</b><p><b>최종 동의 여부와 그 이유</b>를 제출합니다.</p></div></div><div class="task2-preview-actions"><a id="task2IntroStart" href="/task2?simulation=1&stage=initial">초기 의견 작성하기</a></div></div></section>
   <div class="app">
     <aside class="sidebar" id="sidebar" aria-label="초기 의견 비교">
       <div class="opinion-summary"><h2>초기 의견 비교</h2><p>참가자의 초기 선택과 AI의 초기 의견입니다.</p><article class="initial-opinion-card"><span class="initial-opinion-label">참가자 초기 의견</span><strong id="participantInitialLabel" class="summary-empty">초기 의견을 제출하면 표시됩니다.</strong><p id="participantInitialReason" hidden></p></article><article class="initial-opinion-card ai"><span class="initial-opinion-label">AI 초기 의견</span><strong id="aiInitialLabel" class="summary-empty">참가자 제출 후 공개됩니다.</strong><p id="aiInitialReason">AI가 제시하는 근거가 여기에 표시됩니다.</p></article></div>
     </aside>
     <div class="sidebar-scrim" id="sidebarScrim"></div>
     <main class="main">
-      <header class="topbar"><div class="model-title"><button class="mobile-menu" id="mobileMenu" aria-label="메뉴 열기"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><span class="status-dot"></span><span>과제 2 · 자율주행 딜레마 토론</span></div><div class="top-actions"><button class="pill-button" id="opinionToggle">의견 작성</button><button class="pill-button" id="exportTop">데이터</button></div></header>
+      <header class="topbar"><div class="model-title"><button class="mobile-menu" id="mobileMenu" aria-label="메뉴 열기"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><span class="status-dot"></span><span>과제 2 · 자율주행 딜레마 토론</span></div><div class="top-actions"><span class="timer" id="timer" aria-live="off"></span><button class="pill-button" id="opinionToggle">의견 작성</button><button class="pill-button" id="exportTop">데이터</button></div></header>
       <section class="conversation" id="conversation" aria-live="polite"><div class="conversation-inner" id="messages">
         <article class="message assistant" id="initialInstructionMessage"><div class="avatar-ai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7.5 4.8a7.5 7.5 0 1 1-2.6 2.7"/><path d="M7.8 3.8v5H3"/></svg></div><div class="message-body"><p>먼저 오른쪽의 <b>의견 패널</b>에서 주장에 그렇다/아니다를 고르고, 그렇게 생각하는 이유를 적어 주세요.</p><p>초기 의견을 제출하면 AI와의 대화가 시작됩니다. 대화 후에는 최종 동의 여부와 그 이유를 제출하게 됩니다.</p><div class="msg-meta">AI · 토론 안내</div></div></article>
       </div></section>
@@ -1597,7 +1597,9 @@ body.task2-initial-mode #initialStage .panel-action {
   }
   function updateDiscussionProgress() {
     $("#startFinal").disabled = false;
-    $("#finalHint").textContent = "대화를 마친 뒤 최종 동의 여부와 그 이유를 작성해 주세요.";
+    $("#finalHint").textContent = state.discussionTimeUp
+      ? "대화 시간이 끝났습니다. 대화 횟수와 관계없이 최종 의견을 제출할 수 있습니다."
+      : "대화를 마친 뒤 최종 동의 여부와 그 이유를 작성해 주세요.";
     if (state.phase === "discussion") $("#panelSubtitle").textContent = "AI와의 대화";
   }
   function markDiscussionTurn() {
@@ -1605,6 +1607,7 @@ body.task2-initial-mode #initialStage .panel-action {
     updateDiscussionProgress();
   }
   function showInitialOpinion() {
+    startInitialTimer();
     state.phase = "initial_opinion";
     $("#task2IntroLayer").hidden = true;
     document.body.classList.add("task2-initial-mode", "opinion-open");
@@ -1637,6 +1640,7 @@ body.task2-initial-mode #initialStage .panel-action {
     }
     state.phase = "discussion";
     state.discussionTurns = 0;
+    waitDiscussionTimer();
     document.body.classList.remove("task2-initial-mode");
     setPanel(true);
     state.events.push({
@@ -1652,7 +1656,7 @@ body.task2-initial-mode #initialStage .panel-action {
     updateDiscussionProgress();
     input.disabled = false;
     input.placeholder = "메시지를 입력하세요";
-    $("#composerNote").textContent = "주장에 대한 생각을 AI와 자유롭게 논의해 주세요.";
+    $("#composerNote").textContent = "주장에 대한 생각을 AI와 자유롭게 논의해 주세요. 첫 메시지를 보내면 15분 대화 시간이 시작됩니다.";
     input.focus();
   }
   // 시뮬레이션(미리보기)용 간단한 AI 응답
@@ -1670,6 +1674,8 @@ body.task2-initial-mode #initialStage .panel-action {
     const text = input.value.trim();
     if (!text || sendBtn.disabled || !["discussion", "final_opinion"].includes(state.phase)) return;
     const turn = state.messages.filter((message) => message.role === "user").length + 1;
+    // 대화 제한시간(15분)은 첫 메시지를 보낸 순간부터 잽니다.
+    if (state.phase === "discussion" && !state.discussionStartedAt) startDiscussionTimer();
     addUser(text);
     input.value = "";
     input.style.height = "auto";
@@ -1703,15 +1709,17 @@ body.task2-initial-mode #initialStage .panel-action {
   }
   function beginFinal() {
     const requiredTurns = window.ResearchAPI.isSimulation() ? 1 : 10;
-    if (state.discussionTurns < requiredTurns) {
+    // 대화 시간(첫 메시지 후 15분)이 끝났으면 10턴을 채우지 않아도 최종 제출로 넘어갈 수 있습니다.
+    if (state.discussionTurns < requiredTurns && !state.discussionTimeUp) {
       showToast(
         window.ResearchAPI.isSimulation()
           ? "시뮬레이션에서는 AI와 한 번 이상 대화해 주세요."
-          : "최소 10회 이상 대화하셔야 합니다.",
+          : "최소 10회 이상 대화하시거나, 대화 시간(15분)이 끝난 뒤에 최종 의견을 작성할 수 있습니다.",
       );
       return;
     }
     state.phase = "final_opinion";
+    stopCountdown();
     finalChoice = state.initialOpinion.choice;
     renderChoices("#finalChoices", finalChoice, selectFinal);
     $("#finalReason").value = "";
@@ -1755,6 +1763,7 @@ body.task2-initial-mode #initialStage .panel-action {
     }
     state.phase = "complete";
     state.completedAt = state.finalOpinion.submittedAt;
+    stopCountdown();
     configureSurvey();
     state.events.push({ type: "final_opinion_submitted", ...state.finalOpinion, at: state.completedAt });
     setStage("completeStage", 4);
@@ -1808,6 +1817,62 @@ body.task2-initial-mode #initialStage .panel-action {
     showToast("과제 2 데이터를 내보냈습니다.");
   }
   $("#exportTop").addEventListener("click", exportData);
+  // ---- 단계별 제한시간 (과제 1과 같은 방식: 남은 시간을 보여 주고, 끝나면 안내만 하고 입력은 막지 않음) ----
+  // 서버 쪽 같은 값: lib/timing.js
+  const INITIAL_SECONDS = 5 * 60,
+    DISCUSSION_SECONDS = 15 * 60;
+  let timerHandle = null,
+    timerDeadline = 0;
+  const formatLeft = (left) => `${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`;
+  function startCountdown(seconds, startedAtIso, onExpire) {
+    clearInterval(timerHandle);
+    const start = startedAtIso && Number.isFinite(Date.parse(startedAtIso)) ? Date.parse(startedAtIso) : Date.now();
+    timerDeadline = start + seconds * 1000;
+    let expired = false;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((timerDeadline - Date.now()) / 1000));
+      $("#timer").textContent = `남은 시간 ${formatLeft(left)}`;
+      $("#timer").classList.toggle("ending", left <= 60);
+      if (left === 0 && !expired) {
+        expired = true;
+        clearInterval(timerHandle);
+        onExpire();
+      }
+    };
+    tick();
+    timerHandle = setInterval(tick, 250);
+  }
+  function stopCountdown() {
+    clearInterval(timerHandle);
+    timerHandle = null;
+    $("#timer").textContent = "";
+    $("#timer").classList.remove("ending");
+  }
+  function startInitialTimer() {
+    startCountdown(INITIAL_SECONDS, null, () => {
+      state.events.push({ type: "initial_time_expired", at: new Date().toISOString() });
+      showToast("초기 의견 작성 시간(5분)이 끝났습니다. 입력을 마친 뒤 제출해 주세요.");
+    });
+  }
+  // 대화 단계에 들어왔지만 아직 첫 메시지를 보내기 전: 시간은 흐르지 않습니다.
+  function waitDiscussionTimer() {
+    clearInterval(timerHandle);
+    state.discussionStartedAt = null;
+    state.discussionTimeUp = false;
+    $("#timer").textContent = `대화 시간 ${formatLeft(DISCUSSION_SECONDS)}`;
+    $("#timer").classList.remove("ending");
+  }
+  function startDiscussionTimer(startedAtIso = null) {
+    state.discussionTimeUp = false;
+    state.discussionStartedAt = startedAtIso && Number.isFinite(Date.parse(startedAtIso)) ? startedAtIso : new Date().toISOString();
+    startCountdown(DISCUSSION_SECONDS, state.discussionStartedAt, () => {
+      state.discussionTimeUp = true;
+      state.events.push({ type: "discussion_time_expired", turns: state.discussionTurns, at: new Date().toISOString() });
+      if (state.phase !== "discussion") return;
+      showToast("대화 시간(15분)이 끝났습니다. '대화 후 최종 동의 여부 정하기'를 눌러 최종 의견을 제출해 주세요.");
+      updateDiscussionProgress();
+    });
+  }
   function showPreviewChat() {
     document.body.classList.remove("task2-initial-mode");
     $("#task2IntroLayer").hidden = true;
@@ -1816,6 +1881,7 @@ body.task2-initial-mode #initialStage .panel-action {
     state.aiPosition = "disagree";
     state.phase = "discussion";
     state.discussionTurns = 0;
+    waitDiscussionTimer();
     renderInitialComparison("agree", "disagree");
     $("#initialInstructionMessage")?.remove();
     addAI(openingHTML("agree"));
@@ -1957,6 +2023,7 @@ body.task2-initial-mode #initialStage .panel-action {
     if (state.nextTask !== "TASK_1_DESERT") window.ResearchAPI.recordSurveyClick(state.participantId);
   });
   function showAlreadyCompleted() {
+    stopCountdown();
     configureSurvey();
     state.phase = "complete";
     setPanel(true);
@@ -1980,6 +2047,10 @@ body.task2-initial-mode #initialStage .panel-action {
     $("#initialInstructionMessage")?.remove();
     addAI(openingHTML(choice));
     state.discussionTurns = 0;
+    // 새로고침해도 대화 제한시간은 첫 메시지를 보낸 시각부터 이어서 셉니다.
+    const firstUser = (resume.messages ?? []).find((message) => message.role === "user");
+    if (firstUser?.created_at) startDiscussionTimer(firstUser.created_at);
+    else waitDiscussionTimer();
     for (const message of resume.messages ?? []) {
       if (message.role === "user") addUser(message.content);
       else {

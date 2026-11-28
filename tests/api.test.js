@@ -341,7 +341,20 @@ test("서버가 모델에 넘기는 첫 발화가 화면의 고정 문구와 같
 
 
 
-test("result: 제한시간이 없으므로 시간이 오래 지나도 과제 1·2 모두 최소 10턴이 필요하다", withBackend(
+test("result: 첫 메시지 후 15분이 지나면 과제 1·2 모두 10턴 없이 제출할 수 있다", withBackend(
+  {
+    sessions: [session("s1", "TASK_1_DESERT", "active", { current_stage: "collaboration" }), session("s2", "TASK_2_CONFLICT")],
+    task1_rankings: [{ session_id: "s1", initial_ranking: P_RANK, ai_ranking: AI_RANK }],
+    task2_opinions: [{ session_id: "s2", initial_choice: "agree" }],
+    messages: [...userMessages("s1", 3, { base: Date.now() - 16 * 60 * 1000 }), ...userMessages("s2", 3, { base: Date.now() - 16 * 60 * 1000 })],
+  },
+  async () => {
+    assert.equal((await call(resultPOST, { sessionId: "s1", taskCode: "TASK_1_DESERT", finalRanking: AI_RANK, complete: true })).status, 200);
+    assert.equal((await call(resultPOST, { sessionId: "s2", taskCode: "TASK_2_CONFLICT", finalChoice: "agree", finalReason: "충분히 생각해 보고 판단했습니다", complete: true })).status, 200);
+  },
+));
+
+test("result: 첫 메시지 후 15분이 안 됐으면 10턴이 필요하다 (단계 시작이 오래전이어도)", withBackend(
   {
     sessions: [
       session("s1", "TASK_1_DESERT", "active", { current_stage: "collaboration", stage_started_at: new Date(Date.now() - 60 * 60 * 1000).toISOString() }),
@@ -349,7 +362,7 @@ test("result: 제한시간이 없으므로 시간이 오래 지나도 과제 1·
     ],
     task1_rankings: [{ session_id: "s1", initial_ranking: P_RANK, ai_ranking: AI_RANK }],
     task2_opinions: [{ session_id: "s2", initial_choice: "agree", updated_at: new Date(Date.now() - 60 * 60 * 1000).toISOString() }],
-    messages: [...userMessages("s1", 3), ...userMessages("s2", 3)],
+    messages: [...userMessages("s1", 3, { base: Date.now() - 14 * 60 * 1000 }), ...userMessages("s2", 3, { base: Date.now() - 14 * 60 * 1000 })],
   },
   async () => {
     assert.equal((await call(resultPOST, { sessionId: "s1", taskCode: "TASK_1_DESERT", finalRanking: AI_RANK, complete: true })).status, 409);

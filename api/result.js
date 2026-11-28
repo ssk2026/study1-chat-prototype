@@ -4,6 +4,7 @@ import { findSession, supabaseRequest } from "../lib/supabase.js";
 import { DESERT_ITEMS, isCompleteRanking } from "../lib/rankings.js";
 import { counterPosition, TASK2_CHOICES } from "../lib/task2.js";
 import { nextTask, taskPath } from "../lib/plan.js";
+import { CLOCK_TOLERANCE_SECONDS, DISCUSSION_SECONDS } from "../lib/timing.js";
 
 const MINIMUM_DISCUSSION_TURNS = 10;
 const MIN_REASON_LENGTH = 15;
@@ -24,7 +25,16 @@ function definedOnly(object) {
   return Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined));
 }
 
+// 대화 제한시간(첫 메시지를 보낸 뒤 15분)이 지났는지 서버에 저장된 첫 참가자 메시지 시각으로 확인합니다.
+async function discussionTimeUp(sessionId) {
+  const first = await supabaseRequest(`messages?session_id=eq.${encodeURIComponent(sessionId)}&role=eq.user&select=created_at&order=created_at.asc&limit=1`);
+  const startedAt = Date.parse(first?.[0]?.created_at ?? "");
+  return Number.isFinite(startedAt) && Date.now() - startedAt >= (DISCUSSION_SECONDS - CLOCK_TOLERANCE_SECONDS) * 1000;
+}
+
+// 최소 10턴을 요구합니다. 단, 대화 제한시간이 지났으면 대화 횟수와 관계없이 제출할 수 있습니다.
 async function assertMinimumTurns(sessionId) {
+  if (await discussionTimeUp(sessionId)) return;
   const userMessages = await supabaseRequest(`messages?session_id=eq.${encodeURIComponent(sessionId)}&role=eq.user&select=id&limit=${MINIMUM_DISCUSSION_TURNS}`);
   if ((userMessages?.length ?? 0) < MINIMUM_DISCUSSION_TURNS) {
     throw new HttpError(409, `AI와 최소 ${MINIMUM_DISCUSSION_TURNS}턴 대화한 뒤 제출해 주세요.`);

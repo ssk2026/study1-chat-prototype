@@ -29,7 +29,10 @@
       "권총",
     ],
     postSurveyCodeEntry = "entry.1486052213",
-    minimumDiscussionTurns = 10;
+    minimumDiscussionTurns = 10,
+    // 제한시간(초). 서버 쪽 같은 값: lib/timing.js
+    INITIAL_SECONDS = 5 * 60,
+    DISCUSSION_SECONDS = 15 * 60;
   const state = {
     study: "Study 1 — AI collaborative social prediction",
     sessionId,
@@ -164,21 +167,23 @@
       phase === "initial_ranking" ? "초기 순위 예측" : phase === "complete" ? "과제 완료" : "최종 순위 예측";
     $("#decisionSubtitle").textContent = {
       tutorial: "튜토리얼 진행 중",
-      initial_ranking: "초기 예측",
-      collaboration: "AI와의 대화",
+      initial_ranking: "초기 예측 · 최대 5분",
+      collaboration: "AI와의 대화 · 최대 15분",
       final_ranking: "최종 예측",
       complete: "제출 완료",
     }[phase];
-    rankingTimer.hidden = true; // 제한시간 없음
+    rankingTimer.hidden = phase !== "initial_ranking";
   }
-  function startTimer(seconds, label, onExpire, resumeStartedAt = null) {
+  // trackStage: 단계 시작 시각(진행 기록)으로도 쓸지. 대화 타이머는 첫 메시지 시각부터라 단계 시작 시각과 다릅니다.
+  function startTimer(seconds, label, onExpire, resumeStartedAt = null, { trackStage = true } = {}) {
     clearInterval(timerHandle);
     timerExpired = false;
-    stageStartedAt =
+    const startedAt =
       resumeStartedAt && Number.isFinite(Date.parse(resumeStartedAt))
         ? new Date(resumeStartedAt).toISOString()
         : new Date().toISOString();
-    timerDeadline = Date.parse(stageStartedAt) + seconds * 1000;
+    if (trackStage) stageStartedAt = startedAt;
+    timerDeadline = Date.parse(startedAt) + seconds * 1000;
     timerLabel.textContent = "남은 시간";
     const tick = () => {
       const left = Math.max(0, Math.ceil((timerDeadline - Date.now()) / 1000)),
@@ -239,14 +244,14 @@
       kicker: "STUDY 1 · 1단계",
       title: "초기 예측을 시작하겠습니다",
       body: "10개 물품을 선택 빈도가 높았을 것 같은 순서로 정렬해 주세요.",
-      note: "10개 물품의 근거를 모두 작성하면 제출할 수 있습니다.",
+      note: "제한시간은 최대 5분입니다. 10개 물품의 근거를 모두 작성하면 제출할 수 있습니다.",
       button: "초기 예측 시작",
     },
     collaboration: {
       kicker: "STUDY 1 · 2단계",
       title: "AI와의 대화를 시작하겠습니다",
       body: "왼쪽에서 서로의 초기 1~10위를 비교하고 자유롭게 대화해 주세요.",
-      note: "AI와 최소 10턴 대화해야 최종 순위를 제출할 수 있습니다.",
+      note: "AI와 최소 10턴 대화해야 최종 순위를 제출할 수 있습니다. 대화 시간은 첫 메시지를 보낸 때부터 최대 15분이며, 15분이 지나면 대화 횟수와 관계없이 제출할 수 있습니다.",
       button: "AI와의 대화 시작",
     },
     final: {
@@ -278,8 +283,16 @@
     renderAllRanks();
     $(".decision-content", $("#decisionPanel")).scrollTop = 0;
     event("initial_prediction_started");
-    // 제한시간 없음: 타이머를 쓰지 않습니다 (단계 시작 시각은 진행 기록에 계속 저장됩니다).
-    stopTimer();
+    startTimer(
+      INITIAL_SECONDS,
+      "초기 예측",
+      () => {
+        stopTimer();
+        event("initial_time_expired");
+        showToast("초기 예측 시간(5분)이 끝났습니다. 입력을 완료한 후 제출해 주세요.");
+      },
+      resume?.stageStartedAt || null,
+    );
     queueProgress(true);
   }
   function beginFinalStage(auto = false) {
@@ -414,7 +427,9 @@
     }
     if (state.phase === "collaboration") {
       $("#submitFinalRank").disabled = false;
-      $("#collabHint").textContent = "AI와 최소 10턴 대화한 뒤 최종 순위를 제출해 주세요.";
+      $("#collabHint").textContent = state.discussionTimeUp
+        ? "대화 시간이 끝났습니다. 대화 횟수와 관계없이 최종 순위를 제출할 수 있습니다."
+        : "AI와 최소 10턴 대화한 뒤 최종 순위를 제출해 주세요.";
     }
   }
   function renderAllRanks() {
@@ -500,9 +515,44 @@
       );
     }
     input.focus();
-    // 제한시간 없음: 최소 10턴을 채우면 최종 순위를 제출할 수 있습니다.
-    stopTimer();
+    // 대화 제한시간(15분)은 첫 메시지를 보낸 순간부터 잽니다. 새로고침하면 서버에 저장된 첫 메시지 시각부터 이어서 셉니다.
+    stageStartedAt =
+      resume?.stageStartedAt && Number.isFinite(Date.parse(resume.stageStartedAt))
+        ? new Date(resume.stageStartedAt).toISOString()
+        : new Date().toISOString();
+    if (resume?.discussionStartedAt) startDiscussionTimer(resume.discussionStartedAt);
+    else waitDiscussionTimer();
     queueProgress(true);
+  }
+  function waitDiscussionTimer() {
+    clearInterval(timerHandle);
+    state.discussionStartedAt = null;
+    state.discussionTimeUp = false;
+    timerLabel.textContent = "대화 시간";
+    const full = `${String(DISCUSSION_SECONDS / 60).padStart(2, "0")}:00`;
+    timer.textContent = full;
+    rankingTimerValue.textContent = full;
+    phaseTimer.classList.remove("ending");
+  }
+  function startDiscussionTimer(startedAtIso = null) {
+    state.discussionTimeUp = false;
+    state.discussionStartedAt =
+      startedAtIso && Number.isFinite(Date.parse(startedAtIso)) ? new Date(startedAtIso).toISOString() : new Date().toISOString();
+    startTimer(
+      DISCUSSION_SECONDS,
+      "AI와의 대화",
+      () => {
+        stopTimer();
+        // 대화 시간(15분)이 끝나면 10턴을 채우지 않아도 최종 순위를 제출할 수 있습니다.
+        state.discussionTimeUp = true;
+        event("discussion_time_expired", { turns: state.itemDecisions.length });
+        if (state.phase !== "collaboration") return;
+        updateSubmitState();
+        showToast("대화 시간(15분)이 끝났습니다. 최종 순위를 확인하고 제출해 주세요.");
+      },
+      state.discussionStartedAt,
+      { trackStage: false },
+    );
   }
   function markExchange() {
     state.itemDecisions.push({
@@ -516,11 +566,11 @@
   async function submitFinal() {
     if (state.phase !== "collaboration") return;
     const requiredTurns = window.ResearchAPI.isSimulation() ? 1 : minimumDiscussionTurns;
-    if (state.itemDecisions.length < requiredTurns) {
+    if (state.itemDecisions.length < requiredTurns && !state.discussionTimeUp) {
       showToast(
         window.ResearchAPI.isSimulation()
           ? "시뮬레이션에서는 AI와 한 번 이상 대화해 주세요."
-          : "최소 10회 이상 대화하셔야 합니다.",
+          : "최소 10회 이상 대화하시거나, 대화 시간(15분)이 끝난 뒤에 제출할 수 있습니다.",
       );
       return;
     }
@@ -586,6 +636,7 @@
             clientMessageId: crypto.randomUUID(),
           };
     pendingChat = payload;
+    if (!state.discussionStartedAt) startDiscussionTimer();
     if (!retry) addUser(text);
     input.value = "";
     input.style.height = "auto";
@@ -653,14 +704,14 @@
       target: "#collabHint",
       title: "AI와 최소 10턴 대화하기",
       body: "참가자가 메시지를 보내고 AI의 답변을 받으면 대화 1턴이 완료됩니다.",
-      action: "최소 10턴을 완료해야 최종 순위를 제출할 수 있습니다.",
+      action: "최소 10턴을 완료하거나, 첫 메시지 후 대화 시간 15분이 지나면 최종 순위를 제출할 수 있습니다.",
       setup: showCollabPreview,
     },
     {
       target: "#consensusRankList .rank-item:first-child",
       title: "최종 1~10위 작성",
       body: "오른쪽에서 최종 물품 순서를 대화 중에 수정할 수 있습니다.",
-      action: "AI와 최소 10턴 대화하면 최종 순위를 제출할 수 있습니다.",
+      action: "AI와 최소 10턴 대화하거나 대화 시간 15분이 지나면 최종 순위를 제출할 수 있습니다.",
       setup: showCollabPreview,
     },
     {
@@ -671,10 +722,10 @@
       setup: showCollabPreview,
     },
     {
-      target: "#phaseInitial",
-      title: "과제 시작",
-      body: "초기 예측 → AI와의 대화 순서로 진행되며, 제한시간은 없습니다.",
-      action: "‘실제 과제 시작’을 누르면 초기 예측이 시작됩니다.",
+      target: "#phaseTimer",
+      title: "제한시간과 과제 시작",
+      body: "초기 예측은 최대 5분, AI와의 대화는 첫 메시지를 보낸 때부터 최대 15분입니다. 시간이 끝나도 입력은 막히지 않습니다.",
+      action: "‘실제 과제 시작’을 누르면 초기 예측 5분 타이머가 시작됩니다.",
       final: true,
       setup: showTimerPreview,
     },
@@ -742,6 +793,8 @@
     $("#itemFocus").classList.remove("open");
     input.disabled = true;
     previewPhase(1);
+    timerLabel.textContent = "남은 시간";
+    timer.textContent = "05:00";
     phaseTimer.classList.remove("ending");
   }
   function clearTourTarget() {
@@ -957,6 +1010,7 @@
       beginCollaboration(true, {
         ranking: saved.current_ranking || saved.consensus_ranking || saved.final_ranking || saved.initial_ranking,
         stageStartedAt: session.stage_started_at,
+        discussionStartedAt: (resume.messages || []).find((m) => m.role === "user")?.created_at || null,
         skipGreeting: Boolean(resume.messages?.length),
       });
       renderRestoredMessages(resume.messages || []);

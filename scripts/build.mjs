@@ -15,7 +15,7 @@ const COPIES = [
   { src: "src/shared/research-api.js", out: "dist/research-api.js" },
   { src: "src/vendor/xlsx.mini.min.js", out: "dist/vendor/xlsx.mini.min.js" },
 ];
-const BANNER = "<!-- 이 파일은 scripts/build.mjs 가 src/ 에서 생성합니다. 직접 수정하지 말고 src/ 를 수정한 뒤 npm run build 를 실행하세요. -->\n";
+const BANNER = "<!-- 이 파일은 scripts/build.mjs 가 src/ 에서 생성합니다. 직접 수정하지 말고 src/ 를 수정한 뒤 npm run build:dist 를 실행하세요. -->\n";
 
 async function renderPage({ src }) {
   const dir = join(root, src);
@@ -46,7 +46,7 @@ for (const { out, content } of outputs) {
   }
 }
 if (check && stale.length) {
-  console.error(`dist/ 가 src/ 와 다릅니다: ${stale.join(", ")}\nnpm run build 를 실행하세요.`);
+  console.error(`dist/ 가 src/ 와 다릅니다: ${stale.join(", ")}\nnpm run build:dist 를 실행하세요.`);
   process.exit(1);
 }
 console.log(check ? "dist/ 가 src/ 와 일치합니다." : `빌드 완료: ${outputs.map((o) => o.out).join(", ")}`);

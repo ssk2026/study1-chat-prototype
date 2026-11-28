@@ -2654,9 +2654,3 @@ body:has(#completeStage:not([hidden])) .survey-link {
     width: 100%;
   }
 }
-
-/* 제한시간 없음: 타이머 표시를 숨깁니다 */
-.phase-timer,
-.ranking-timer {
-  display: none !important;
-}

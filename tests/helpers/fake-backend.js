@@ -143,10 +143,11 @@ export async function call(handler, body, headers) {
   return { status: response.status, body: await response.json() };
 }
 
-export function userMessages(sessionId, count, { start = 1 } = {}) {
+// base: 첫 메시지 시각. 기본값은 방금 전이라 대화 제한시간(15분)이 아직 지나지 않은 상태입니다.
+export function userMessages(sessionId, count, { start = 1, base = Date.now() - 60 * 1000 } = {}) {
   const rows = [];
   for (let i = start; i < start + count; i += 1) {
-    const at = new Date(Date.parse("2026-10-01T00:00:00Z") + i * 2000).toISOString();
+    const at = new Date(base + (i - 1) * 2000).toISOString();
     rows.push({ id: 1000 + i * 2, session_id: sessionId, role: "user", content: `질문 ${i}`, client_message_id: `m${i}`, created_at: at });
     rows.push({ id: 1001 + i * 2, session_id: sessionId, role: "assistant", content: `답변 ${i}`, client_message_id: `m${i}:assistant`, created_at: new Date(Date.parse(at) + 1000).toISOString() });
   }

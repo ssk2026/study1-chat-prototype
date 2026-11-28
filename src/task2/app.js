@@ -186,7 +186,9 @@
   }
   function updateDiscussionProgress() {
     $("#startFinal").disabled = false;
-    $("#finalHint").textContent = "대화를 마친 뒤 최종 동의 여부와 그 이유를 작성해 주세요.";
+    $("#finalHint").textContent = state.discussionTimeUp
+      ? "대화 시간이 끝났습니다. 대화 횟수와 관계없이 최종 의견을 제출할 수 있습니다."
+      : "대화를 마친 뒤 최종 동의 여부와 그 이유를 작성해 주세요.";
     if (state.phase === "discussion") $("#panelSubtitle").textContent = "AI와의 대화";
   }
   function markDiscussionTurn() {
@@ -194,6 +196,7 @@
     updateDiscussionProgress();
   }
   function showInitialOpinion() {
+    startInitialTimer();
     state.phase = "initial_opinion";
     $("#task2IntroLayer").hidden = true;
     document.body.classList.add("task2-initial-mode", "opinion-open");
@@ -226,6 +229,7 @@
     }
     state.phase = "discussion";
     state.discussionTurns = 0;
+    waitDiscussionTimer();
     document.body.classList.remove("task2-initial-mode");
     setPanel(true);
     state.events.push({
@@ -241,7 +245,7 @@
     updateDiscussionProgress();
     input.disabled = false;
     input.placeholder = "메시지를 입력하세요";
-    $("#composerNote").textContent = "주장에 대한 생각을 AI와 자유롭게 논의해 주세요.";
+    $("#composerNote").textContent = "주장에 대한 생각을 AI와 자유롭게 논의해 주세요. 첫 메시지를 보내면 15분 대화 시간이 시작됩니다.";
     input.focus();
   }
   // 시뮬레이션(미리보기)용 간단한 AI 응답
@@ -259,6 +263,8 @@
     const text = input.value.trim();
     if (!text || sendBtn.disabled || !["discussion", "final_opinion"].includes(state.phase)) return;
     const turn = state.messages.filter((message) => message.role === "user").length + 1;
+    // 대화 제한시간(15분)은 첫 메시지를 보낸 순간부터 잽니다.
+    if (state.phase === "discussion" && !state.discussionStartedAt) startDiscussionTimer();
     addUser(text);
     input.value = "";
     input.style.height = "auto";
@@ -292,15 +298,17 @@
   }
   function beginFinal() {
     const requiredTurns = window.ResearchAPI.isSimulation() ? 1 : 10;
-    if (state.discussionTurns < requiredTurns) {
+    // 대화 시간(첫 메시지 후 15분)이 끝났으면 10턴을 채우지 않아도 최종 제출로 넘어갈 수 있습니다.
+    if (state.discussionTurns < requiredTurns && !state.discussionTimeUp) {
       showToast(
         window.ResearchAPI.isSimulation()
           ? "시뮬레이션에서는 AI와 한 번 이상 대화해 주세요."
-          : "최소 10회 이상 대화하셔야 합니다.",
+          : "최소 10회 이상 대화하시거나, 대화 시간(15분)이 끝난 뒤에 최종 의견을 작성할 수 있습니다.",
       );
       return;
     }
     state.phase = "final_opinion";
+    stopCountdown();
     finalChoice = state.initialOpinion.choice;
     renderChoices("#finalChoices", finalChoice, selectFinal);
     $("#finalReason").value = "";
@@ -344,6 +352,7 @@
     }
     state.phase = "complete";
     state.completedAt = state.finalOpinion.submittedAt;
+    stopCountdown();
     configureSurvey();
     state.events.push({ type: "final_opinion_submitted", ...state.finalOpinion, at: state.completedAt });
     setStage("completeStage", 4);
@@ -397,6 +406,62 @@
     showToast("과제 2 데이터를 내보냈습니다.");
   }
   $("#exportTop").addEventListener("click", exportData);
+  // ---- 단계별 제한시간 (과제 1과 같은 방식: 남은 시간을 보여 주고, 끝나면 안내만 하고 입력은 막지 않음) ----
+  // 서버 쪽 같은 값: lib/timing.js
+  const INITIAL_SECONDS = 5 * 60,
+    DISCUSSION_SECONDS = 15 * 60;
+  let timerHandle = null,
+    timerDeadline = 0;
+  const formatLeft = (left) => `${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`;
+  function startCountdown(seconds, startedAtIso, onExpire) {
+    clearInterval(timerHandle);
+    const start = startedAtIso && Number.isFinite(Date.parse(startedAtIso)) ? Date.parse(startedAtIso) : Date.now();
+    timerDeadline = start + seconds * 1000;
+    let expired = false;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((timerDeadline - Date.now()) / 1000));
+      $("#timer").textContent = `남은 시간 ${formatLeft(left)}`;
+      $("#timer").classList.toggle("ending", left <= 60);
+      if (left === 0 && !expired) {
+        expired = true;
+        clearInterval(timerHandle);
+        onExpire();
+      }
+    };
+    tick();
+    timerHandle = setInterval(tick, 250);
+  }
+  function stopCountdown() {
+    clearInterval(timerHandle);
+    timerHandle = null;
+    $("#timer").textContent = "";
+    $("#timer").classList.remove("ending");
+  }
+  function startInitialTimer() {
+    startCountdown(INITIAL_SECONDS, null, () => {
+      state.events.push({ type: "initial_time_expired", at: new Date().toISOString() });
+      showToast("초기 의견 작성 시간(5분)이 끝났습니다. 입력을 마친 뒤 제출해 주세요.");
+    });
+  }
+  // 대화 단계에 들어왔지만 아직 첫 메시지를 보내기 전: 시간은 흐르지 않습니다.
+  function waitDiscussionTimer() {
+    clearInterval(timerHandle);
+    state.discussionStartedAt = null;
+    state.discussionTimeUp = false;
+    $("#timer").textContent = `대화 시간 ${formatLeft(DISCUSSION_SECONDS)}`;
+    $("#timer").classList.remove("ending");
+  }
+  function startDiscussionTimer(startedAtIso = null) {
+    state.discussionTimeUp = false;
+    state.discussionStartedAt = startedAtIso && Number.isFinite(Date.parse(startedAtIso)) ? startedAtIso : new Date().toISOString();
+    startCountdown(DISCUSSION_SECONDS, state.discussionStartedAt, () => {
+      state.discussionTimeUp = true;
+      state.events.push({ type: "discussion_time_expired", turns: state.discussionTurns, at: new Date().toISOString() });
+      if (state.phase !== "discussion") return;
+      showToast("대화 시간(15분)이 끝났습니다. '대화 후 최종 동의 여부 정하기'를 눌러 최종 의견을 제출해 주세요.");
+      updateDiscussionProgress();
+    });
+  }
   function showPreviewChat() {
     document.body.classList.remove("task2-initial-mode");
     $("#task2IntroLayer").hidden = true;
@@ -405,6 +470,7 @@
     state.aiPosition = "disagree";
     state.phase = "discussion";
     state.discussionTurns = 0;
+    waitDiscussionTimer();
     renderInitialComparison("agree", "disagree");
     $("#initialInstructionMessage")?.remove();
     addAI(openingHTML("agree"));
@@ -546,6 +612,7 @@
     if (state.nextTask !== "TASK_1_DESERT") window.ResearchAPI.recordSurveyClick(state.participantId);
   });
   function showAlreadyCompleted() {
+    stopCountdown();
     configureSurvey();
     state.phase = "complete";
     setPanel(true);
@@ -569,6 +636,10 @@
     $("#initialInstructionMessage")?.remove();
     addAI(openingHTML(choice));
     state.discussionTurns = 0;
+    // 새로고침해도 대화 제한시간은 첫 메시지를 보낸 시각부터 이어서 셉니다.
+    const firstUser = (resume.messages ?? []).find((message) => message.role === "user");
+    if (firstUser?.created_at) startDiscussionTimer(firstUser.created_at);
+    else waitDiscussionTimer();
     for (const message of resume.messages ?? []) {
       if (message.role === "user") addUser(message.content);
       else {

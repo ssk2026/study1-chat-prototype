@@ -5,16 +5,20 @@
     participantId = `P-${Math.floor(1000 + Math.random() * 9000)}`,
     sessionId = `S1-T2-${startedAt.toISOString().slice(0, 10).replaceAll("-", "")}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
     previewStage = new URLSearchParams(location.search).get("stage") || "intro";
-  const labels = { man: "남자 A의 입장이 더 설득력 있다", woman: "여자 B의 입장이 더 설득력 있다" };
+  // 과제 2 주장: lib/task2.js 의 TASK2_STATEMENT 와 같은 문장입니다.
+  const labels = { agree: "그렇다", disagree: "아니다" };
   const details = {
-    man: "반려견을 맡기고 두 사람만의 여행을 하자는 입장",
-    woman: "반려견과 함께 즐길 수 있는 여행을 계획하자는 입장",
+    agree: "운전자를 희생시키더라도 다수를 살리도록 설계해야 한다",
+    disagree: "운전자를 희생시키도록 설계해서는 안 된다",
   };
+  // lib/task2.js 의 AI_REASONS 와 같은 문장이어야 합니다.
   const aiReasons = {
-    man: "반려견을 믿을 만한 가족이나 돌봄 서비스에 맡길 수 있다면, 이번에는 활동과 장소의 선택 폭을 넓히고 두 사람만의 시간을 보내자는 의견이 더 설득력 있다고 생각합니다.",
-    woman:
-      "반려견도 가족의 일원이며, 반려견과 동행하면서도 두 사람이 함께 즐길 수 있는 여행을 계획할 수 있으므로 여자 B의 의견이 더 설득력 있다고 생각합니다.",
+    agree:
+      "보행자 여러 명의 생명이 걸린 상황이라면 피해를 최소화하는 쪽으로 설계하는 것이 사회 전체에 더 공정하다고 생각합니다. 보행자는 그 차를 타기로 선택하지 않았지만, 운전자는 자율주행 차량을 이용하기로 선택했다는 점도 고려해야 합니다.",
+    disagree:
+      "운전자를 희생시키도록 설계된 차라면 사람들이 그 차를 사거나 타려 하지 않을 수 있고, 그러면 자율주행 보급이 늦어져 오히려 더 많은 사고가 날 수 있다고 생각합니다. 또 탑승자를 지키는 것은 차를 만든 회사의 기본적인 책임이라고 봅니다.",
   };
+  const MIN_REASON = 15;
   const state = {
     task: "TASK_2_CONFLICT",
     sessionId,
@@ -65,7 +69,7 @@
         : step === 2
           ? "AI와의 대화"
           : step === 3
-            ? "최종 판단과 해결 방안 작성"
+            ? "최종 협의안 작성"
             : "제출 완료";
   }
   function renderChoices(containerId, selected, onSelect) {
@@ -81,14 +85,16 @@
     });
   }
   function validateInitial() {
-    $("#submitInitial").disabled = !initialChoice;
+    const reasonLength = $("#initialReason").value.trim().length;
+    $("#initialCounter").textContent = `${reasonLength}자`;
+    $("#submitInitial").disabled = !initialChoice || reasonLength < MIN_REASON;
   }
   function validateFinal() {
     const reasonLength = $("#finalReason").value.trim().length,
       solutionLength = $("#finalSolution").value.trim().length;
     $("#finalCounter").textContent = `${reasonLength}자`;
     $("#solutionCounter").textContent = `${solutionLength}자`;
-    $("#submitFinal").disabled = !finalChoice || reasonLength < 15 || solutionLength < 15;
+    $("#submitFinal").disabled = !finalChoice || reasonLength < MIN_REASON || solutionLength < MIN_REASON;
   }
   function selectInitial(key) {
     initialChoice = key;
@@ -103,16 +109,15 @@
   renderChoices("#initialChoices", initialChoice, selectInitial);
   renderChoices("#finalChoices", finalChoice, selectFinal);
   function counterPosition(choice) {
-    return choice === "man" ? "woman" : "man";
+    return choice === "agree" ? "disagree" : "agree";
   }
   // AI의 첫 메시지: 참가자 초기 선택에 반대하는 입장을 밝힙니다.
   // lib/task2.js 의 task2OpeningText()와 같은 문장이어야 합니다 (서버가 이 문장을 대화 기록의 첫 AI 발화로 씁니다).
   function openingParagraphs(choice) {
-    const ai = counterPosition(choice),
-      person = (position) => (position === "man" ? "남자 A" : "여자 B");
+    const ai = counterPosition(choice);
     return [
-      `참가자님은 ${person(choice)}의 입장이 더 설득력 있다고 보셨네요. 저는 생각이 조금 다릅니다. ${aiReasons[ai]}`,
-      `${person(choice)}의 입장을 고르신 가장 큰 이유는 무엇인가요? 그 이유를 들어 보고 두 사람이 어떻게 결정하면 좋을지도 함께 이야기해 보고 싶습니다.`,
+      `참가자님은 이 주장에 '${labels[choice]}'를 고르셨네요. 저는 '${labels[ai]}' 쪽이라고 생각합니다. ${aiReasons[ai]}`,
+      "참가자님이 적어 주신 이유를 조금 더 듣고 싶습니다. 그 판단에서 가장 중요하게 보신 점은 무엇인가요?",
     ];
   }
   const openingHTML = (choice) => openingParagraphs(choice).map((p) => `<p>${escapeHTML(p)}</p>`).join("");
@@ -121,6 +126,9 @@
       aiLabel = $("#aiInitialLabel");
     participantLabel.textContent = labels[participantChoice];
     participantLabel.classList.remove("summary-empty");
+    const reasonBox = $("#participantInitialReason");
+    reasonBox.textContent = state.initialOpinion?.reason || "";
+    reasonBox.hidden = !reasonBox.textContent;
     aiLabel.textContent = labels[aiChoice];
     aiLabel.classList.remove("summary-empty");
     $("#aiInitialReason").textContent = aiReasons[aiChoice];
@@ -158,7 +166,7 @@
   }
   function updateDiscussionProgress() {
     $("#startFinal").disabled = false;
-    $("#finalHint").textContent = "대화를 마친 뒤 최종 판단과 해결 방안을 작성해 주세요.";
+    $("#finalHint").textContent = "대화를 마친 뒤 최종 협의안과 그 이유를 작성해 주세요.";
     if (state.phase === "discussion") $("#panelSubtitle").textContent = "AI와의 대화";
   }
   function markDiscussionTurn() {
@@ -173,9 +181,11 @@
   }
   async function submitInitial() {
     $("#submitInitial").disabled = true;
+    const initialReason = $("#initialReason").value.trim();
     state.initialOpinion = {
       choice: initialChoice,
       label: labels[initialChoice],
+      reason: initialReason,
       submittedAt: new Date().toISOString(),
     };
     state.aiPosition = counterPosition(initialChoice);
@@ -183,7 +193,7 @@
       const saved = await window.ResearchAPI.saveResult(state, {
         taskCode: "TASK_2_CONFLICT",
         conditionCode: state.condition,
-        result: { initialChoice },
+        result: { initialChoice, initialReason },
       });
       if (saved?.aiPosition) state.aiPosition = saved.aiPosition;
     } catch (error) {
@@ -208,18 +218,19 @@
     updateDiscussionProgress();
     input.disabled = false;
     input.placeholder = "메시지를 입력하세요";
-    $("#composerNote").textContent = "입장의 설득력과 해결 방안을 AI와 자유롭게 논의해 주세요.";
+    $("#composerNote").textContent = "주장에 대한 생각을 AI와 자유롭게 논의해 주세요.";
     input.focus();
   }
+  // 시뮬레이션(미리보기)용 간단한 AI 응답
   function followup(text) {
-    if (state.aiPosition === "woman") {
-      if (/둘만|활동|장소|선택|시간/.test(text))
-        return `두 사람만의 시간과 더 다양한 활동이 필요하다는 점은 이해합니다. 다만 여자 B는 반려견도 가족의 일원이라고 생각하고 있고, 반려견과 동행하면서도 두 사람이 즐길 수 있는 여행을 계획할 수 있다고 봅니다. 동반 가능한 활동을 먼저 찾아보는 방법은 어떨까요?`;
-      return `그 점에도 일리가 있습니다. 그래도 여자 B는 함께 시간을 보내는 여행에서 가족의 일원인 반려견을 제외하고 싶지 않아 합니다. 반려견과 함께하는 여행이라고 해서 두 사람만의 경험을 만들 수 없는 것은 아니지 않을까요?`;
+    if (state.aiPosition === "disagree") {
+      if (/다수|생명|많은|공리|피해/.test(text))
+        return "더 많은 생명을 구하자는 생각은 이해합니다. 다만 운전자를 희생시키도록 설계된 차를 사람들이 기꺼이 탈지는 의문입니다. 아무도 타지 않으면 그 원칙은 현실에서 지켜지지 못하지 않을까요?";
+      return "그 점에도 일리가 있습니다. 그래도 차를 산 사람을 보호하는 것이 제조사의 기본 책임이라는 생각은 여전히 중요하다고 봅니다. 이 책임과 다수의 생명 사이에서 어떻게 균형을 잡을 수 있을까요?";
     }
-    if (/가족|반려견|강아지|동행/.test(text))
-      return `반려견이 가족의 일원이라는 점은 이해합니다. 하지만 믿을 만한 가족이나 돌봄 서비스를 이용할 수 있다면, 이번에는 활동과 장소의 선택 폭을 넓혀 두 사람만 여행해 보자는 남자 A의 의견도 고려할 필요가 있지 않을까요?`;
-    return `그 판단은 이해합니다. 남자 A는 반려견을 계속 여행에서 제외하자는 것이 아니라 이번 2박 3일 여행만 믿을 만한 곳에 맡기고, 두 사람만의 시간과 더 다양한 활동을 경험하자고 제안하고 있습니다.`;
+    if (/운전자|탑승자|책임|구매|소비자/.test(text))
+      return "탑승자 보호가 중요하다는 점은 동의합니다. 하지만 보행자는 그 위험을 선택하지 않았다는 점에서, 다수의 피해를 줄이는 쪽이 사회적으로 더 공정하지 않을까요?";
+    return "그 판단은 이해합니다. 다만 피할 수 없는 사고라면 피해를 최소화하는 원칙을 미리 정해 두는 것이 모두에게 예측 가능하다는 장점도 있다고 생각합니다.";
   }
   async function submitMessage() {
     const text = input.value.trim();
@@ -306,7 +317,7 @@
       }
     } catch (error) {
       $("#submitFinal").disabled = false;
-      showToast(`최종 판단과 해결 방안을 저장하지 못했습니다: ${error.message}`);
+      showToast(`최종 협의안을 저장하지 못했습니다: ${error.message}`);
       return;
     }
     state.phase = "complete";
@@ -316,15 +327,16 @@
     setStage("completeStage", 4);
     input.disabled = true;
     sendBtn.disabled = true;
-    input.placeholder = "최종 판단과 해결 방안이 제출되었습니다";
+    input.placeholder = "최종 협의안이 제출되었습니다";
     const toTask1 = state.nextTask === "TASK_1_DESERT";
     $("#composerNote").textContent = toTask1 ? "과제 2가 완료되었습니다. 의견 패널에서 과제 1로 이동해 주세요." : "모든 과제가 완료되었습니다. 의견 패널에서 사후 설문으로 이동해 주세요.";
     addAI(
-      `<p><b>최종 판단과 해결 방안이 제출되었습니다.</b></p><p>토론에 참여해 주셔서 감사합니다. 오른쪽 의견 패널의 버튼을 눌러 ${toTask1 ? "과제 1로 이동해" : "사후 설문에 응답해"} 주세요.</p>`,
+      `<p><b>최종 협의안이 제출되었습니다.</b></p><p>토론에 참여해 주셔서 감사합니다. 오른쪽 의견 패널의 버튼을 눌러 ${toTask1 ? "과제 1로 이동해" : "사후 설문에 응답해"} 주세요.</p>`,
     );
-    showToast("최종 판단과 해결 방안이 저장되었습니다.");
+    showToast("최종 협의안이 저장되었습니다.");
   }
   $("#finalReason").addEventListener("input", validateFinal);
+  $("#initialReason").addEventListener("input", validateInitial);
   $("#finalSolution").addEventListener("input", validateFinal);
   $("#submitInitial").addEventListener("click", submitInitial);
   $("#startFinal").addEventListener("click", beginFinal);
@@ -371,14 +383,14 @@
   function showPreviewChat() {
     document.body.classList.remove("task2-initial-mode");
     $("#task2IntroLayer").hidden = true;
-    initialChoice = "man";
-    state.initialOpinion = { choice: "man", label: labels.man, submittedAt: new Date().toISOString() };
-    state.aiPosition = "woman";
+    initialChoice = "agree";
+    state.initialOpinion = { choice: "agree", label: labels.agree, reason: "보행자는 위험을 선택하지 않았기 때문에 다수를 살려야 한다고 생각합니다. (미리보기 예시)", submittedAt: new Date().toISOString() };
+    state.aiPosition = "disagree";
     state.phase = "discussion";
     state.discussionTurns = 0;
-    renderInitialComparison("man", "woman");
+    renderInitialComparison("agree", "disagree");
     $("#initialInstructionMessage")?.remove();
-    addAI(openingHTML("man"));
+    addAI(openingHTML("agree"));
     setStage("discussionStage", 2);
     updateDiscussionProgress();
     input.disabled = false;
@@ -514,7 +526,7 @@
   function restoreDiscussion(resume) {
     const choice = resume.opinion.initial_choice;
     initialChoice = choice;
-    state.initialOpinion = { choice, label: labels[choice], submittedAt: resume.session?.started_at ?? null, restored: true };
+    state.initialOpinion = { choice, label: labels[choice], reason: resume.opinion.initial_reason ?? "", submittedAt: resume.session?.started_at ?? null, restored: true };
     state.aiPosition = resume.opinion.ai_position || counterPosition(choice);
     state.phase = "discussion";
     document.body.classList.remove("task2-initial-mode");
@@ -534,7 +546,7 @@
     updateDiscussionProgress();
     input.disabled = false;
     input.placeholder = "메시지를 입력하세요";
-    $("#composerNote").textContent = "입장의 설득력과 해결 방안을 AI와 자유롭게 논의해 주세요.";
+    $("#composerNote").textContent = "주장에 대한 생각을 AI와 자유롭게 논의해 주세요.";
     state.events.push({ type: "session_resumed", at: new Date().toISOString() });
     showToast("이전에 진행하던 토론을 불러왔습니다.");
   }

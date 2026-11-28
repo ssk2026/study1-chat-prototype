@@ -6,6 +6,7 @@ import { counterPosition, TASK2_CHOICES } from "../lib/task2.js";
 import { nextTask, taskPath } from "../lib/plan.js";
 
 const MINIMUM_DISCUSSION_TURNS = 10;
+const MIN_REASON_LENGTH = 15;
 
 function limitedObject(value, maxKeys = 20) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
@@ -68,20 +69,26 @@ async function saveTask2(sessionId, body) {
   if (body.finalChoice != null && !TASK2_CHOICES.has(body.finalChoice)) throw new HttpError(400, "최종 선택값이 올바르지 않습니다.");
   const finalReason = optionalText(body.finalReason, "finalReason");
   const finalSolution = optionalText(body.finalSolution, "finalSolution");
+  const initialReason = optionalText(body.initialReason, "initialReason");
 
-  const savedRows = await supabaseRequest(`task2_opinions?session_id=eq.${encodeURIComponent(sessionId)}&select=initial_choice,ai_position&limit=1`);
+  const savedRows = await supabaseRequest(`task2_opinions?session_id=eq.${encodeURIComponent(sessionId)}&select=initial_choice,initial_reason,ai_position&limit=1`);
   const saved = savedRows?.[0] ?? null;
   if (saved?.initial_choice && body.initialChoice != null && body.initialChoice !== saved.initial_choice) {
     throw new HttpError(409, "이미 제출한 초기 의견과 일치하지 않습니다.");
   }
   const initialChoice = saved?.initial_choice ?? body.initialChoice ?? null;
+  // 초기 의견은 선택과 함께 참가자 자신의 이유를 받습니다.
+  if (!saved?.initial_choice && body.initialChoice != null && (initialReason ?? "").length < MIN_REASON_LENGTH) {
+    throw new HttpError(400, `선택한 이유를 ${MIN_REASON_LENGTH}자 이상 작성해 주세요.`);
+  }
   // AI 입장은 서버가 참가자 초기 선택의 반대로 정합니다. 브라우저가 보낸 값은 쓰지 않습니다.
   const aiPosition = initialChoice ? counterPosition(initialChoice) : null;
 
   if (body.complete) {
     if (!initialChoice) throw new HttpError(409, "초기 의견을 먼저 제출해 주세요.");
     if (!body.finalChoice) throw new HttpError(400, "최종 선택이 필요합니다.");
-    if (!finalReason || !finalSolution) throw new HttpError(400, "최종 판단의 이유와 해결 방안을 모두 작성해 주세요.");
+    if ((finalSolution ?? "").length < MIN_REASON_LENGTH) throw new HttpError(400, `최종 협의안을 ${MIN_REASON_LENGTH}자 이상 작성해 주세요.`);
+    if ((finalReason ?? "").length < MIN_REASON_LENGTH) throw new HttpError(400, `협의안의 이유를 ${MIN_REASON_LENGTH}자 이상 작성해 주세요.`);
     await assertMinimumTurns(sessionId);
   }
 
@@ -91,6 +98,8 @@ async function saveTask2(sessionId, body) {
     body: definedOnly({
       session_id: sessionId,
       initial_choice: initialChoice ?? undefined,
+      // 이미 제출한 초기 이유는 바꾸지 않습니다.
+      initial_reason: saved?.initial_choice ? undefined : initialReason,
       ai_position: aiPosition ?? undefined,
       final_choice: body.finalChoice ?? undefined,
       final_reason: finalReason,

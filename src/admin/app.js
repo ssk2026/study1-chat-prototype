@@ -1,8 +1,9 @@
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
   const PLAN_LABELS = { "1-2": "과제 1 → 과제 2", "2-1": "과제 2 → 과제 1", 1: "과제 1만", 2: "과제 2만" };
-  const TASK_NAMES = { TASK_1_DESERT: "과제 1 (사막 생존)", TASK_2_CONFLICT: "과제 2 (갈등 토론)" };
-  const CHOICE_LABELS = { man: "남자 A", woman: "여자 B", equal: "비슷함" };
+  const TASK_NAMES = { TASK_1_DESERT: "과제 1 (사막 생존)", TASK_2_CONFLICT: "과제 2 (자율주행 딜레마)" };
+  // agree/disagree: 자율주행 주제, man/woman/equal: 이전 반려견 주제 기록
+  const CHOICE_LABELS = { agree: "그렇다", disagree: "아니다", man: "남자 A", woman: "여자 B", equal: "비슷함" };
   const TOKEN_KEY = "study1.adminToken";
   const STAT_ORDER = ["전체", "시작 전", "동의함 · 과제 시작 전", "진행 중", "과제 완료 · 설문 전", "사후 설문 완료"];
   const SOURCE_LABELS = { server: "서버", client: "참가자 화면" };
@@ -430,11 +431,12 @@
       <section class="section"><h3>과제 1 · 대화 (${t1.messages.length}개)</h3>${chatHTML(t1.messages)}</section>
       <section class="section"><h3>과제 2 · 선택</h3>${kv([
         ["초기 선택", CHOICE_LABELS[op?.initial_choice] ?? ""],
+        ["초기 이유", op?.initial_reason ?? ""],
         ["AI 입장", CHOICE_LABELS[op?.ai_position] ?? ""],
         ["최종 선택", CHOICE_LABELS[op?.final_choice] ?? ""],
         ["입장 변경", op?.changed == null ? "" : op.changed ? "예" : "아니오"],
-        ["최종 판단 이유", op?.final_reason ?? ""],
-        ["해결 방안", op?.final_solution ?? ""],
+        ["최종 협의안", op?.final_solution ?? ""],
+        ["협의안의 이유", op?.final_reason ?? ""],
       ])}</section>
       <section class="section"><h3>과제 2 · 대화 (${t2.messages.length}개)</h3>${chatHTML(t2.messages)}</section>`;
   }
@@ -524,11 +526,12 @@
         과제2_소요분: minutes(s.task2.durationSec),
         과제2_참가자발화수: turns(task2.messages),
         과제2_초기선택: CHOICE_LABELS[o.initial_choice] ?? "",
+        과제2_초기이유: o.initial_reason ?? "",
         과제2_AI입장: CHOICE_LABELS[o.ai_position] ?? "",
         과제2_최종선택: CHOICE_LABELS[o.final_choice] ?? "",
         과제2_입장변경: o.changed == null ? "" : o.changed ? "예" : "아니오",
-        과제2_최종이유: o.final_reason ?? "",
-        과제2_해결방안: o.final_solution ?? "",
+        과제2_최종협의안: o.final_solution ?? "",
+        과제2_협의안이유: o.final_reason ?? "",
         사후설문_이동: kst(s.survey.clickedAt),
         사후설문_완료: kst(s.survey.completedAt),
         사후설문_완료방식: SURVEY_SOURCES[s.survey.source] ?? "",
@@ -603,7 +606,7 @@
       if (widths) sheet["!cols"] = widths.map((wch) => ({ wch }));
       XLSX.utils.book_append_sheet(book, sheet, name);
     };
-    add(summary, "참가자 요약", [12, 16, 18, 20, 8, 10, 20, 20, 10, 12, 40, 40, 40, 8, 10, 20, 20, 10, 12, 10, 10, 10, 8, 50, 50, 20, 20, 12, 8]);
+    add(summary, "참가자 요약", [12, 16, 18, 20, 8, 10, 20, 20, 10, 12, 40, 40, 40, 8, 10, 20, 20, 10, 12, 10, 50, 10, 10, 8, 50, 50, 20, 20, 12, 8]);
     add(ranking, "과제1 순위", [12, 14, 8, 8, 8, 60]);
     add(chats, "대화", [12, 18, 6, 8, 80, 8, 20, 10, 16]);
     add(events, "이벤트", [12, 18, 28, 60, 20, 20]);

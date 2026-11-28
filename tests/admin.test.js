@@ -51,9 +51,9 @@ test("participant: '과제 2 → 과제 1' 코드는 처음 화면에서 동의�
 ));
 
 test("participant: '과제 2만' 코드는 과제 1을 시작하지 않고, 과제 2 완료 후 사후 설문으로 안내된다", withBackend(
-  { participant_codes: [code("90000003", { task_plan: "2", consented_at: "2026-11-01T00:00:00Z", task2_session_id: "s2", task2_status: "started" })], sessions: [session("s2", "TASK_2_CONFLICT")], task2_opinions: [{ session_id: "s2", initial_choice: "man" }], messages: userMessages("s2", 10) },
+  { participant_codes: [code("90000003", { task_plan: "2", consented_at: "2026-11-01T00:00:00Z", task2_session_id: "s2", task2_status: "started" })], sessions: [session("s2", "TASK_2_CONFLICT")], task2_opinions: [{ session_id: "s2", initial_choice: "agree" }], messages: userMessages("s2", 10) },
   async (backend) => {
-    const done = await call(resultPOST, { sessionId: "s2", taskCode: "TASK_2_CONFLICT", finalChoice: "man", finalReason: "충분한 이유입니다", finalSolution: "해결 방안입니다", complete: true });
+    const done = await call(resultPOST, { sessionId: "s2", taskCode: "TASK_2_CONFLICT", finalChoice: "agree", finalReason: "토론해 보니 이유가 충분합니다", finalSolution: "기본은 다수 보호, 탑승자에게 사전 고지", complete: true });
     assert.equal(done.status, 200, JSON.stringify(done.body));
     assert.equal(done.body.nextTask, null);
     const back = await call(participantPOST, { action: "start", code: "90000003" });
@@ -73,9 +73,9 @@ test("participant: '과제 1만' 코드는 과제 2를 시작할 수 없다", wi
 ));
 
 test("result: '과제 2 → 과제 1'에서 과제 2를 마치면 과제 1로 안내한다", withBackend(
-  { participant_codes: [code("90000005", { task_plan: "2-1", consented_at: "x", task2_session_id: "s2", task2_status: "started" })], sessions: [session("s2", "TASK_2_CONFLICT")], task2_opinions: [{ session_id: "s2", initial_choice: "woman" }], messages: userMessages("s2", 10) },
+  { participant_codes: [code("90000005", { task_plan: "2-1", consented_at: "x", task2_session_id: "s2", task2_status: "started" })], sessions: [session("s2", "TASK_2_CONFLICT")], task2_opinions: [{ session_id: "s2", initial_choice: "disagree" }], messages: userMessages("s2", 10) },
   async () => {
-    const res = await call(resultPOST, { sessionId: "s2", taskCode: "TASK_2_CONFLICT", finalChoice: "woman", finalReason: "충분한 이유입니다", finalSolution: "해결 방안입니다", complete: true });
+    const res = await call(resultPOST, { sessionId: "s2", taskCode: "TASK_2_CONFLICT", finalChoice: "disagree", finalReason: "토론해 보니 이유가 충분합니다", finalSolution: "기본은 다수 보호, 탑승자에게 사전 고지", complete: true });
     assert.equal(res.body.nextTask, "TASK_1_DESERT");
     assert.equal(res.body.nextPath, "/");
   },
@@ -133,7 +133,7 @@ test("admin: 내보내기는 선택한 참가자의 대화·선택·세션을 �
     participant_codes: [code("90000001", { status: "task_completed", session_id: "s1", task2_session_id: "s2", task2_status: "task_completed" }), code("90000002")],
     sessions: [session("s1", "TASK_1_DESERT", "complete"), session("s2", "TASK_2_CONFLICT", "complete")],
     task1_rankings: [{ session_id: "s1", initial_ranking: ["a"], final_ranking: ["b"] }],
-    task2_opinions: [{ session_id: "s2", initial_choice: "man", final_choice: "woman", final_solution: "해결" }],
+    task2_opinions: [{ session_id: "s2", initial_choice: "agree", final_choice: "disagree", final_solution: "해결" }],
     messages: [...userMessages("s1", 2), ...userMessages("s2", 1)],
     events: [{ id: 1, session_id: "s1", event_type: "x", payload: {}, created_at: "2026-11-20T00:00:00Z" }],
   },

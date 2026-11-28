@@ -25,7 +25,7 @@ async function auth() {
 
 /* ---------------- 서버 오류 기록 ---------------- */
 test("오류 기록: AI 응답 실패를 세션·턴과 함께 남기되 대화 내용은 저장하지 않는다", withBackend(
-  { sessions: [session(SID, "TASK_2_CONFLICT")], task2_opinions: [{ session_id: SID, initial_choice: "man" }], participant_codes: [code("90000001", { task2_session_id: SID })] },
+  { sessions: [session(SID, "TASK_2_CONFLICT")], task2_opinions: [{ session_id: SID, initial_choice: "agree" }], participant_codes: [code("90000001", { task2_session_id: SID })] },
   async (backend) => {
     backend.setOpenAIReply(() => ({ status: 500 }));
     const res = await call(chatPOST, { sessionId: SID, clientMessageId: "m1", taskCode: "TASK_2_CONFLICT", message: "아주 개인적인 대화 내용", turnIndex: 3 });
@@ -58,9 +58,9 @@ test("오류 기록: 예상하지 못한 예외는 참가자에게 일반 문구
 ));
 
 test("오류 기록: 참가자가 겪은 제출 거부(경고)도 남는다", withBackend(
-  { sessions: [session(SID, "TASK_2_CONFLICT")], task2_opinions: [{ session_id: SID, initial_choice: "man" }], messages: userMessages(SID, 3) },
+  { sessions: [session(SID, "TASK_2_CONFLICT")], task2_opinions: [{ session_id: SID, initial_choice: "agree" }], messages: userMessages(SID, 3) },
   async (backend) => {
-    const res = await call(resultPOST, { sessionId: SID, taskCode: "TASK_2_CONFLICT", finalChoice: "man", finalReason: "이유입니다 충분히", finalSolution: "해결 방안입니다", complete: true });
+    const res = await call(resultPOST, { sessionId: SID, taskCode: "TASK_2_CONFLICT", finalChoice: "agree", finalReason: "토론해 보니 이유가 충분합니다", finalSolution: "기본은 다수 보호, 탑승자에게 사전 고지", complete: true });
     assert.equal(res.status, 409);
     assert.equal(backend.db.error_logs[0].level, "warning");
     assert.match(backend.db.error_logs[0].message, /최소 10턴/);

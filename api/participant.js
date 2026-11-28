@@ -56,7 +56,7 @@ async function loadTask2Resume(sessionId) {
   if (!sessionId) return null;
   const [sessions, opinions, messages] = await Promise.all([
     supabaseRequest(`sessions?id=eq.${encodeURIComponent(sessionId)}&select=status,started_at,last_seen_at&limit=1`),
-    supabaseRequest(`task2_opinions?session_id=eq.${encodeURIComponent(sessionId)}&select=initial_choice,ai_position,final_choice&limit=1`),
+    supabaseRequest(`task2_opinions?session_id=eq.${encodeURIComponent(sessionId)}&select=initial_choice,initial_reason,ai_position,final_choice&limit=1`),
     supabaseRequest(`messages?session_id=eq.${encodeURIComponent(sessionId)}&select=role,content,turn_index,client_message_id,created_at&order=created_at.asc&limit=200`),
   ]);
   // AI 응답이 저장되지 않은 참가자 메시지는 화면 복원에서 뺍니다.

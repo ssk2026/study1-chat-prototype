@@ -336,3 +336,21 @@ test("서버가 모델에 넘기는 첫 발화가 화면의 고정 문구와 같
   assert.ok(task1Client.includes("안녕하세요! 저도 실제 조사 결과는 모릅니다. 제 초기 순위의 상위 3개는"), "과제 1 인사 문구가 다릅니다");
   assert.ok(task1Client.includes("에 대해 이야기해 볼까요?"), "과제 1 인사 문구가 다릅니다");
 });
+
+test("result: 과제 2 대화 시간(10분)이 지나면 10턴을 채우지 않아도 최종 제출할 수 있다", withBackend(
+  {
+    sessions: [session("s2", "TASK_2_CONFLICT"), session("s3", "TASK_2_CONFLICT")],
+    task2_opinions: [
+      { session_id: "s2", initial_choice: "agree", updated_at: new Date(Date.now() - 11 * 60 * 1000).toISOString() },
+      { session_id: "s3", initial_choice: "agree", updated_at: new Date(Date.now() - 3 * 60 * 1000).toISOString() },
+    ],
+    messages: [...userMessages("s2", 3), ...userMessages("s3", 3)],
+  },
+  async () => {
+    const body = { taskCode: "TASK_2_CONFLICT", finalChoice: "agree", finalReason: "시간 안에 충분히 생각해 보았습니다", complete: true };
+    const timeUp = await call(resultPOST, { ...body, sessionId: "s2" });
+    assert.equal(timeUp.status, 200, JSON.stringify(timeUp.body));
+    const tooEarly = await call(resultPOST, { ...body, sessionId: "s3" });
+    assert.equal(tooEarly.status, 409, "10분 전에는 여전히 10턴이 필요하다");
+  },
+));

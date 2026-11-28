@@ -1258,6 +1258,77 @@ body.task2-initial-mode #initialStage .panel-action {
   font-weight: 800;
   line-height: 1.6;
 }
+
+/* 과제 완료: 전체 화면 */
+.task2-complete-layer {
+  z-index: 60;
+}
+.task2-complete-card {
+  max-width: 560px;
+  text-align: center;
+}
+.task2-complete-card .complete {
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.task2-complete-card h3 {
+  font-size: 24px;
+}
+
+/* 로딩 (과제 1과 같은 모양) */
+.loading-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(238, 243, 241, 0.94);
+  backdrop-filter: blur(7px);
+}
+.loading-layer[hidden] {
+  display: none;
+}
+.loading-card {
+  width: min(440px, 100%);
+  padding: 42px 34px;
+  border: 1px solid #d4e0db;
+  border-radius: 22px;
+  background: #fff;
+  text-align: center;
+  box-shadow: 0 24px 70px rgba(18, 38, 30, 0.15);
+}
+.loading-spinner {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 22px;
+  border: 5px solid #dcece6;
+  border-top-color: var(--brand);
+  border-radius: 50%;
+  animation: loading-spin 0.8s linear infinite;
+}
+.loading-card h2 {
+  margin: 0 0 10px;
+  font-size: 22px;
+}
+.loading-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.65;
+}
+@keyframes loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading-spinner {
+    animation-duration: 2.4s;
+  }
+}
   </style>
 </head>
 <body class="opinion-open">
@@ -1285,9 +1356,11 @@ body.task2-initial-mode #initialStage .panel-action {
       <section class="stage" id="initialStage"><div class="stage-intro"><b>현재 생각을 먼저 정해 주세요.</b><br/>AI의 의견을 보기 전에 주장에 그렇다/아니다를 고르고, 그렇게 생각하는 자신만의 이유를 적습니다.</div><div class="choice-grid" id="initialChoices"></div><label class="reason-label" for="initialReason">그렇게 생각하는 이유</label><textarea class="reason-box" id="initialReason" placeholder="왜 그렇게 생각하는지 자유롭게 적어 주세요."></textarea><div class="counter" id="initialCounter">0자</div><div class="panel-action"><button class="primary" id="submitInitial" disabled>초기 의견 제출하고 토론 시작</button></div></section>
       <section class="stage" id="discussionStage" hidden><div class="stage-intro"><b>최종 동의 여부를 정해 주세요.</b><br/>왼쪽의 초기 의견을 비교하고 AI와 충분히 의견을 나눈 뒤 최종 동의 여부를 정해 주세요.</div><div class="panel-action"><button class="primary" id="startFinal">대화 후 최종 동의 여부 정하기</button><div class="helper" id="finalHint">대화를 마친 뒤 최종 동의 여부와 그 이유를 작성해 주세요.</div></div></section>
       <section class="stage" id="finalStage" hidden><div class="stage-intro"><b>최종 동의 여부와 그 이유를 작성해 주세요.</b><br/>AI와 의견을 나눈 지금, 주장에 동의하는지 고르고 그렇게 판단한 이유를 적어 주세요. 처음 생각과 달라져도 괜찮습니다.</div><div class="choice-grid" id="finalChoices"></div><label class="reason-label" for="finalReason">그렇게 판단한 이유</label><textarea class="reason-box" id="finalReason" placeholder="왜 그렇게 판단했는지 이유를 적어 주세요."></textarea><div class="counter" id="finalCounter">0자</div><div class="panel-action"><button class="primary" id="submitFinal" disabled>최종 동의 여부 제출</button><div class="helper">그렇다/아니다를 고르고 이유를 15자 이상 적으면 제출할 수 있습니다.</div></div></section>
-      <section class="stage" id="completeStage" hidden><div class="complete"><div class="complete-icon">✓</div><h3 id="completeTitle">모든 과제가 완료되었습니다</h3><p id="completeLead">아래 버튼을 눌러 사후 설문에 응답해 주세요. 연구에 관한 설명은 사후 설문 마지막에서 확인할 수 있습니다.</p><a class="survey-link disabled" id="postSurveyLink" href="#">사후 설문으로 이동</a><p class="survey-notice" id="surveyConfigNotice">사후 설문 주소를 불러오는 중입니다.</p></div></section>
+      <section class="stage" id="completeStage" hidden><div class="stage-intro"><b>제출을 마쳤습니다.</b><br/>화면 안내에 따라 다음 단계로 이동해 주세요.</div></section>
     </div>
   </aside>
+  <section class="task2-preview-layer task2-complete-layer" id="task2CompleteLayer" hidden><div class="task2-preview-card task2-complete-card"><div class="complete"><div class="complete-icon">✓</div><h3 id="completeTitle">모든 과제가 완료되었습니다</h3><p id="completeLead">아래 버튼을 눌러 사후 설문에 응답해 주세요. 연구에 관한 설명은 사후 설문 마지막에서 확인할 수 있습니다.</p><a class="survey-link disabled" id="postSurveyLink" href="#">사후 설문으로 이동</a><p class="survey-notice" id="surveyConfigNotice">사후 설문 주소를 불러오는 중입니다.</p></div></div></section>
+  <div class="loading-layer" id="loadingLayer" role="status" aria-live="polite" aria-busy="true" hidden><div class="loading-card"><div class="loading-spinner" aria-hidden="true"></div><h2 id="loadingTitle">잠시만 기다려 주세요.</h2><p>잠시만 기다려 주세요. 창을 닫지 마세요.</p></div></div>
   <div class="toast" id="toast" role="status"></div>
   <script src="/dist/research-api.js"></script>
   <script>
@@ -1351,7 +1424,27 @@ body.task2-initial-mode #initialStage .panel-action {
       at: new Date().toISOString(),
     });
   }
+  // 저장·불러오기가 0.3초 넘게 걸리면 "잠시만 기다려 주세요" 화면을 띄웁니다 (과제 1과 같은 방식).
+  let loadingDepth = 0,
+    loadingTimer = null;
+  function showLoading(message = "잠시만 기다려 주세요.") {
+    loadingDepth += 1;
+    $("#loadingTitle").textContent = message;
+    if (loadingDepth > 1) return;
+    clearTimeout(loadingTimer);
+    loadingTimer = setTimeout(() => ($("#loadingLayer").hidden = false), 300);
+  }
+  function hideLoading() {
+    if (!loadingDepth) return;
+    loadingDepth -= 1;
+    if (loadingDepth) return;
+    clearTimeout(loadingTimer);
+    loadingTimer = null;
+    $("#loadingLayer").hidden = true;
+  }
   function setStage(id, step) {
+    // 과제 완료는 전체 화면으로 보여 줍니다.
+    $("#task2CompleteLayer").hidden = id !== "completeStage";
     ["initialStage", "discussionStage", "finalStage", "completeStage"].forEach(
       (x) => (document.getElementById(x).hidden = x !== id),
     );
@@ -1482,13 +1575,16 @@ body.task2-initial-mode #initialStage .panel-action {
     };
     state.aiPosition = counterPosition(initialChoice);
     try {
+      showLoading("초기 의견을 저장하고 있습니다.");
       const saved = await window.ResearchAPI.saveResult(state, {
         taskCode: "TASK_2_CONFLICT",
         conditionCode: state.condition,
         result: { initialChoice, initialReason },
       });
       if (saved?.aiPosition) state.aiPosition = saved.aiPosition;
+      hideLoading();
     } catch (error) {
+      hideLoading();
       $("#submitInitial").disabled = false;
       showToast(`초기 의견을 저장하지 못했습니다: ${error.message}`);
       return;
@@ -1562,11 +1658,12 @@ body.task2-initial-mode #initialStage .panel-action {
   }
   function beginFinal() {
     const requiredTurns = window.ResearchAPI.isSimulation() ? 1 : 10;
-    if (state.discussionTurns < requiredTurns) {
+    // 대화 시간(10분)이 끝났으면 10턴을 채우지 않아도 최종 제출로 넘어갈 수 있습니다.
+    if (state.discussionTurns < requiredTurns && !state.discussionTimeUp) {
       showToast(
         window.ResearchAPI.isSimulation()
           ? "시뮬레이션에서는 AI와 한 번 이상 대화해 주세요."
-          : "최소 10회 이상 대화하셔야 합니다.",
+          : "최소 10회 이상 대화하시거나, 대화 시간(10분)이 끝난 뒤에 최종 의견을 작성할 수 있습니다.",
       );
       return;
     }
@@ -1591,6 +1688,7 @@ body.task2-initial-mode #initialStage .panel-action {
       changed: finalChoice !== state.initialOpinion.choice,
     };
     try {
+      showLoading("최종 의견을 저장하고 있습니다.");
       const saved = await window.ResearchAPI.saveResult(state, {
         taskCode: "TASK_2_CONFLICT",
         conditionCode: state.condition,
@@ -1605,7 +1703,9 @@ body.task2-initial-mode #initialStage .panel-action {
         state.nextTask = saved.nextTask;
         postSurveyUrl = saved.postSurveyUrl || postSurveyUrl;
       }
+      hideLoading();
     } catch (error) {
+      hideLoading();
       $("#submitFinal").disabled = false;
       showToast(`최종 의견을 저장하지 못했습니다: ${error.message}`);
       return;
@@ -1702,9 +1802,12 @@ body.task2-initial-mode #initialStage .panel-action {
     });
   }
   function startDiscussionTimer(startedAtIso = null) {
+    state.discussionTimeUp = false;
     startCountdown(DISCUSSION_SECONDS, startedAtIso, () => {
+      state.discussionTimeUp = true;
       state.events.push({ type: "discussion_time_expired", turns: state.discussionTurns, at: new Date().toISOString() });
-      showToast("대화 시간(10분)이 끝났습니다. 최종 동의 여부와 그 이유를 작성해 제출해 주세요.");
+      showToast("대화 시간(10분)이 끝났습니다. '대화 후 최종 동의 여부 정하기'를 눌러 최종 의견을 제출해 주세요.");
+      $("#finalHint").textContent = "대화 시간이 끝났습니다. 대화 횟수와 관계없이 최종 의견을 제출할 수 있습니다.";
     });
   }
   function showPreviewChat() {
@@ -1783,6 +1886,7 @@ body.task2-initial-mode #initialStage .panel-action {
     const code = $("#task2CodeInput").value.trim();
     if (!/^\d{8}$/.test(code)) return codeError("참가자 코드는 숫자 8자리로 입력해 주세요.");
     $("#task2CodeSubmit").disabled = true;
+    showLoading("참가자 정보를 확인하고 있습니다.");
     try {
       const data = await window.ResearchAPI.startParticipant(state, { code, taskCode: "TASK_2_CONFLICT" });
       state.participantId = code;
@@ -1796,6 +1900,7 @@ body.task2-initial-mode #initialStage .panel-action {
     } catch (error) {
       codeError(error.message);
     } finally {
+      hideLoading();
       $("#task2CodeSubmit").disabled = false;
     }
   });

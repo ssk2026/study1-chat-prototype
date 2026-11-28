@@ -2,7 +2,7 @@ import { withErrorLog } from "../lib/error-log.js";
 import { errorResponse, HttpError, json, readJson, requireString, requireTaskCode } from "../lib/http.js";
 import { findSession, supabaseRequest } from "../lib/supabase.js";
 import { DESERT_ITEMS, isCompleteRanking } from "../lib/rankings.js";
-import { counterPosition, TASK2_CHOICES } from "../lib/task2.js";
+import { counterPosition, DISCUSSION_SECONDS, TASK2_CHOICES } from "../lib/task2.js";
 import { nextTask, taskPath } from "../lib/plan.js";
 
 const MINIMUM_DISCUSSION_TURNS = 10;
@@ -71,7 +71,7 @@ async function saveTask2(sessionId, body) {
   const finalSolution = optionalText(body.finalSolution, "finalSolution");
   const initialReason = optionalText(body.initialReason, "initialReason");
 
-  const savedRows = await supabaseRequest(`task2_opinions?session_id=eq.${encodeURIComponent(sessionId)}&select=initial_choice,initial_reason,ai_position&limit=1`);
+  const savedRows = await supabaseRequest(`task2_opinions?session_id=eq.${encodeURIComponent(sessionId)}&select=initial_choice,initial_reason,ai_position,updated_at&limit=1`);
   const saved = savedRows?.[0] ?? null;
   if (saved?.initial_choice && body.initialChoice != null && body.initialChoice !== saved.initial_choice) {
     throw new HttpError(409, "이미 제출한 초기 의견과 일치하지 않습니다.");
@@ -88,7 +88,10 @@ async function saveTask2(sessionId, body) {
     if (!initialChoice) throw new HttpError(409, "초기 의견을 먼저 제출해 주세요.");
     if (!body.finalChoice) throw new HttpError(400, "최종 선택이 필요합니다.");
     if ((finalReason ?? "").length < MIN_REASON_LENGTH) throw new HttpError(400, `최종 판단의 이유를 ${MIN_REASON_LENGTH}자 이상 작성해 주세요.`);
-    await assertMinimumTurns(sessionId);
+    // 대화 제한시간(초기 의견 제출 후 10분)이 지났으면 최소 대화 횟수를 요구하지 않습니다. 시계 차이를 감안해 5초 여유를 둡니다.
+    const startedAt = Date.parse(saved?.updated_at ?? "");
+    const timeUp = Number.isFinite(startedAt) && Date.now() - startedAt >= (DISCUSSION_SECONDS - 5) * 1000;
+    if (!timeUp) await assertMinimumTurns(sessionId);
   }
 
   await supabaseRequest("task2_opinions?on_conflict=session_id", {

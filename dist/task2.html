@@ -1386,7 +1386,7 @@ body.task2-initial-mode #initialStage .panel-action {
     </aside>
     <div class="sidebar-scrim" id="sidebarScrim"></div>
     <main class="main">
-      <header class="topbar"><div class="model-title"><button class="mobile-menu" id="mobileMenu" aria-label="메뉴 열기"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><span class="status-dot"></span><span>과제 2 · 자율주행 딜레마 토론</span></div><div class="top-actions"><span class="timer" id="timer" aria-live="off"></span><button class="pill-button" id="opinionToggle">의견 작성</button><button class="pill-button" id="exportTop">데이터</button></div></header>
+      <header class="topbar"><div class="model-title"><button class="mobile-menu" id="mobileMenu" aria-label="메뉴 열기"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><span class="status-dot"></span><span>과제 2 · 자율주행 딜레마 토론</span></div><div class="top-actions"><span class="timer" id="timer" aria-live="off"></span><button class="pill-button" id="opinionToggle">의견 작성</button></div></header>
       <section class="conversation" id="conversation" aria-live="polite"><div class="conversation-inner" id="messages">
         <article class="message assistant" id="initialInstructionMessage"><div class="avatar-ai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7.5 4.8a7.5 7.5 0 1 1-2.6 2.7"/><path d="M7.8 3.8v5H3"/></svg></div><div class="message-body"><p>먼저 오른쪽의 <b>의견 패널</b>에서 주장에 그렇다/아니다를 고르고, 그렇게 생각하는 이유를 적어 주세요.</p><p>초기 의견을 제출하면 AI와의 대화가 시작됩니다. 대화 후에는 최종 동의 여부와 그 이유를 제출하게 됩니다.</p><div class="msg-meta">AI · 토론 안내</div></div></article>
       </div></section>
@@ -1806,17 +1806,6 @@ body.task2-initial-mode #initialStage .panel-action {
     sidebar.classList.remove("open");
     scrim.classList.remove("open");
   });
-  function exportData() {
-    state.exportedAt = new Date().toISOString();
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }),
-      a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `${sessionId}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-    showToast("과제 2 데이터를 내보냈습니다.");
-  }
-  $("#exportTop").addEventListener("click", exportData);
   // ---- 단계별 제한시간 (과제 1과 같은 방식: 남은 시간을 보여 주고, 끝나면 안내만 하고 입력은 막지 않음) ----
   // 서버 쪽 같은 값: lib/timing.js
   const INITIAL_SECONDS = 5 * 60,

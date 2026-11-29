@@ -395,17 +395,6 @@
     sidebar.classList.remove("open");
     scrim.classList.remove("open");
   });
-  function exportData() {
-    state.exportedAt = new Date().toISOString();
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }),
-      a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `${sessionId}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-    showToast("과제 2 데이터를 내보냈습니다.");
-  }
-  $("#exportTop").addEventListener("click", exportData);
   // ---- 단계별 제한시간 (과제 1과 같은 방식: 남은 시간을 보여 주고, 끝나면 안내만 하고 입력은 막지 않음) ----
   // 서버 쪽 같은 값: lib/timing.js
   const INITIAL_SECONDS = 5 * 60,

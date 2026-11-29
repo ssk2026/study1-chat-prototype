@@ -113,6 +113,7 @@ export function createBackend(seed = {}) {
       openaiCalls.push(body);
       const reply = openaiReply(body);
       if (reply.status) return new Response(JSON.stringify({ error: { message: "fail" } }), { status: reply.status });
+      if (reply.raw) return new Response(JSON.stringify(reply.raw), { status: 200, headers: { "x-request-id": "req_1" } });
       return new Response(JSON.stringify({ id: "resp_1", output: [{ content: [{ type: "output_text", text: reply.text }] }], usage: {} }), {
         status: 200,
         headers: { "x-request-id": "req_1" },

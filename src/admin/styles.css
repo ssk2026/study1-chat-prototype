@@ -350,6 +350,11 @@ summary:focus-visible {
   color: var(--danger);
   background: var(--danger-soft);
 }
+.test-tag {
+  margin-left: 4px;
+  letter-spacing: 0;
+  vertical-align: 1px;
+}
 .time {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

@@ -42,6 +42,52 @@ test("오류 기록: AI 응답 실패를 세션·턴과 함께 남기되 대화 
   },
 ));
 
+// 추론 모델이 출력 토큰 한도를 생각하는 데 다 쓴 응답 (글 없음)
+const exhausted = { id: "resp_x", status: "incomplete", incomplete_details: { reason: "max_output_tokens" }, output: [{ type: "reasoning", summary: [] }], usage: { output_tokens: 600, output_tokens_details: { reasoning_tokens: 600 } } };
+
+test("AI 응답: 빈 응답이면 토큰 한도를 늘리고 추론을 짧게 해서 한 번 더 요청한다", withBackend(
+  { sessions: [session(SID, "TASK_2_CONFLICT")], task2_opinions: [{ session_id: SID, initial_choice: "agree" }], participant_codes: [code("90000001", { task2_session_id: SID })] },
+  async (backend) => {
+    let calls = 0;
+    backend.setOpenAIReply(() => (++calls === 1 ? { raw: exhausted } : { text: "다시 만든 응답" }));
+    const res = await call(chatPOST, { sessionId: SID, clientMessageId: "m1", taskCode: "TASK_2_CONFLICT", message: "안녕하세요", turnIndex: 7 });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(backend.openaiCalls.length, 2);
+    assert.equal(backend.openaiCalls[0].reasoning, undefined, "처음 요청은 설정 그대로");
+    assert.equal(backend.openaiCalls[1].max_output_tokens, 4000);
+    assert.deepEqual(backend.openaiCalls[1].reasoning, { effort: "low" });
+    assert.equal((backend.db.error_logs ?? []).length, 0);
+  },
+));
+
+test("AI 응답: 다시 요청해도 비어 있으면 원인(토큰 한도 등)을 오류 기록에 남긴다", withBackend(
+  { sessions: [session(SID, "TASK_2_CONFLICT")], task2_opinions: [{ session_id: SID, initial_choice: "agree" }], participant_codes: [code("90000001", { task2_session_id: SID })] },
+  async (backend) => {
+    backend.setOpenAIReply(() => ({ raw: exhausted }));
+    const res = await call(chatPOST, { sessionId: SID, clientMessageId: "m1", taskCode: "TASK_2_CONFLICT", message: "안녕하세요", turnIndex: 7 });
+    assert.equal(res.status, 502);
+    const [log] = backend.db.error_logs;
+    assert.equal(log.message, "OpenAI가 빈 응답을 반환했습니다.");
+    assert.equal(log.detail.details.first.incompleteReason, "max_output_tokens");
+    assert.equal(log.detail.details.first.reasoningTokens, 600);
+    assert.ok(log.detail.details.retry);
+  },
+));
+
+test("AI 응답: OPENAI_REASONING_EFFORT를 정하면 처음부터 그 값으로 요청한다", withBackend(
+  { sessions: [session(SID, "TASK_2_CONFLICT")], task2_opinions: [{ session_id: SID, initial_choice: "agree" }], participant_codes: [code("90000001", { task2_session_id: SID })] },
+  async (backend) => {
+    process.env.OPENAI_REASONING_EFFORT = "minimal";
+    try {
+      const res = await call(chatPOST, { sessionId: SID, clientMessageId: "m1", taskCode: "TASK_2_CONFLICT", message: "안녕하세요", turnIndex: 1 });
+      assert.equal(res.status, 200);
+      assert.deepEqual(backend.openaiCalls[0].reasoning, { effort: "minimal" });
+    } finally {
+      delete process.env.OPENAI_REASONING_EFFORT;
+    }
+  },
+));
+
 test("오류 기록: 예상하지 못한 예외는 참가자에게 일반 문구만 보이고 원래 메시지는 기록에 남는다", withBackend(
   { participant_codes: [code("90000001")] },
   async (backend) => {

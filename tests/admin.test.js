@@ -5,6 +5,7 @@ import { POST as adminPOST } from "../api/admin.js";
 import { POST as participantPOST } from "../api/participant.js";
 import { POST as resultPOST } from "../api/result.js";
 import { nextTask, startBlocker } from "../lib/plan.js";
+import { isTestCode } from "../lib/admin-data.js";
 
 function withBackend(seed, fn) {
   return async () => {
@@ -111,6 +112,22 @@ test("admin: 진행 현황 목록을 과제별 상태와 소요 시간으로 요
     assert.equal(b.task1.status, "미배정");
     assert.equal(b.task2.status, "시작 전");
     assert.equal(b.overall, "시작 전");
+  },
+));
+
+test("admin: 같은 숫자 8개 코드는 테스트 코드로 표시하고, 새 코드로는 만들지 않는다", withBackend(
+  { participant_codes: [code("11111111"), code("90000001")] },
+  async () => {
+    assert.equal(isTestCode("11111111"), true);
+    assert.equal(isTestCode("00000000"), true);
+    assert.equal(isTestCode("11111112"), false);
+    assert.equal(isTestCode("1111111"), false);
+    const res = await call(adminPOST, { action: "list" }, await token());
+    const byCode = Object.fromEntries(res.body.participants.map((p) => [p.code, p.test]));
+    assert.deepEqual(byCode, { 11111111: true, 90000001: false });
+    const created = await call(adminPOST, { action: "createCodes", count: 50, plan: "1-2" }, await token());
+    assert.equal(created.status, 200);
+    assert.ok(created.body.codes.every((c) => !isTestCode(c)));
   },
 ));
 

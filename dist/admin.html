@@ -360,6 +360,11 @@ summary:focus-visible {
   color: var(--danger);
   background: var(--danger-soft);
 }
+.test-tag {
+  margin-left: 4px;
+  letter-spacing: 0;
+  vertical-align: 1px;
+}
 .time {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -701,6 +706,22 @@ a.btn.primary {
 
       <section class="toolbar" aria-label="검색과 일괄 작업">
         <div class="filters">
+          <label class="field"><span>참가자 구분</span>
+            <select id="groupFilter">
+              <option value="real">실제 참가자</option>
+              <option value="test">테스트 코드</option>
+              <option value="all">모두</option>
+            </select>
+          </label>
+          <label class="field"><span>정렬</span>
+            <select id="sortOrder">
+              <option value="started-desc">시작 시각 최신순</option>
+              <option value="started-asc">시작 시각 오래된 순</option>
+              <option value="completed-desc">완료 시각 최신순</option>
+              <option value="completed-asc">완료 시각 오래된 순</option>
+              <option value="code">코드 순</option>
+            </select>
+          </label>
           <label class="field"><span>코드 검색</span><input id="searchInput" inputmode="numeric" placeholder="예: 9000" /></label>
           <label class="field"><span>전체 상태</span>
             <select id="statusFilter">
@@ -744,6 +765,7 @@ a.btn.primary {
               <th>과제 2 (자율주행 딜레마)</th>
               <th>사후 설문·디브리핑</th>
               <th>오류</th>
+              <th>시작 · 완료</th>
               <th>최근 접속</th>
               <th></th>
             </tr>
@@ -932,18 +954,49 @@ a.btn.primary {
     if (location.hash === "#coding") loadCoders();
   });
 
+  // 참가자 구분: 같은 숫자 8개 코드(예: 11111111)는 관리자 테스트 (서버의 isTestCode와 같은 규칙)
+  const isTest = (p) => p.test ?? /^(\d)\1{7}$/.test(p.code);
+  function inGroup(p, group = $("#groupFilter").value) {
+    return group === "all" || (group === "test" ? isTest(p) : !isTest(p));
+  }
+  function grouped() {
+    return state.participants.filter((p) => inGroup(p));
+  }
+  // 시작 시각: 먼저 시작한 과제 (없으면 동의 시각). 완료 시각: 배정된 과제를 모두 마친 시각.
+  function startedAt(p) {
+    return [p.task1.startedAt, p.task2.startedAt].filter(Boolean).sort()[0] ?? p.consentedAt ?? null;
+  }
+  function completedAt(p) {
+    if (p.nextTask || !(p.task1.startedAt || p.task2.startedAt) || p.overall === "철회") return null;
+    return [p.task1.completedAt, p.task2.completedAt].filter(Boolean).sort().pop() ?? null;
+  }
+  function sortRows(rows) {
+    const order = $("#sortOrder").value;
+    if (order === "code") return rows.sort((a, b) => a.code.localeCompare(b.code));
+    const timeOf = order.startsWith("completed") ? completedAt : startedAt;
+    const dir = order.endsWith("asc") ? 1 : -1;
+    // 시각이 없는 참가자(아직 시작·완료 전)는 항상 맨 뒤
+    return rows.sort((a, b) => {
+      const ta = timeOf(a), tb = timeOf(b);
+      if (ta === tb) return a.code.localeCompare(b.code);
+      if (!ta) return 1;
+      if (!tb) return -1;
+      return (ta < tb ? -1 : 1) * dir;
+    });
+  }
+
   function visible() {
     const query = $("#searchInput").value.trim();
     const status = $("#statusFilter").value;
     const plan = $("#planFilter").value;
     const errorsOnly = $("#errorFilter").checked;
-    return state.participants.filter(
+    return sortRows(grouped().filter(
       (p) =>
         (!query || p.code.includes(query)) &&
         (!status || p.overall === status) &&
         (!plan || p.plan === plan) &&
         (!errorsOnly || p.errors.count > 0),
-    );
+    ));
   }
 
   function pill(status) {
@@ -985,8 +1038,9 @@ a.btn.primary {
     return `<button class="link-btn" type="button" data-detail="${esc(p.code)}" title="상세에서 오류 기록 보기"><span class="count-badge ${kind}">${p.errors.count}</span></button>`;
   }
   function renderStats() {
-    const counts = { 전체: state.participants.length };
-    for (const p of state.participants) counts[p.overall] = (counts[p.overall] || 0) + 1;
+    const list = grouped();
+    const counts = { 전체: list.length };
+    for (const p of list) counts[p.overall] = (counts[p.overall] || 0) + 1;
     const current = $("#statusFilter").value || "전체";
     $("#stats").innerHTML = STAT_ORDER.map(
       (label) =>
@@ -1000,7 +1054,19 @@ a.btn.primary {
     render();
   });
 
+  function renderGroupCounts() {
+    const testCount = state.participants.filter(isTest).length;
+    const labels = { real: `실제 참가자 (${state.participants.length - testCount})`, test: `테스트 코드 (${testCount})`, all: `모두 (${state.participants.length})` };
+    for (const option of $("#groupFilter").options) option.textContent = labels[option.value];
+  }
+  function timeCell(p) {
+    const start = startedAt(p), done = completedAt(p);
+    if (!start) return `<span class="muted">-</span>`;
+    return `<div class="task-cell"><span class="time">${shortKst(start)} 시작</span><small>${done ? `${shortKst(done)} 완료` : "완료 전"}</small></div>`;
+  }
+
   function render() {
+    renderGroupCounts();
     renderStats();
     const rows = visible();
     $("#rows").innerHTML = rows
@@ -1013,13 +1079,14 @@ a.btn.primary {
               .join("")}</select>`;
         return `<tr class="${checked ? "selected" : ""}">
           <td class="check"><input type="checkbox" data-code="${esc(p.code)}" ${checked ? "checked" : ""} aria-label="${esc(p.code)} 선택" /></td>
-          <td class="code">${esc(p.code)}</td>
+          <td class="code">${esc(p.code)}${isTest(p) ? ` <span class="pill none test-tag">테스트</span>` : ""}</td>
           <td>${planCell}</td>
           <td>${pill(p.overall)}</td>
           <td>${taskCell(p.task1)}</td>
           <td>${taskCell(p.task2)}</td>
           <td>${surveyCell(p.survey)}</td>
           <td>${errorCell(p)}</td>
+          <td>${timeCell(p)}</td>
           <td class="time">${shortKst(p.lastSeenAt)}</td>
           <td><button class="btn small" type="button" data-detail="${esc(p.code)}">상세</button></td>
         </tr>`;
@@ -1027,7 +1094,10 @@ a.btn.primary {
       .join("");
     const empty = $("#emptyState");
     empty.hidden = rows.length > 0;
-    empty.textContent = state.participants.length ? "조건에 맞는 참가자가 없습니다." : "등록된 참가자 코드가 없습니다. 아래에서 코드를 만들 수 있습니다.";
+    empty.textContent = state.participants.length
+      ? $("#groupFilter").value === "test" && !grouped().length
+        ? "테스트 코드(같은 숫자 8개)가 없습니다."
+        : "조건에 맞는 참가자가 없습니다." : "등록된 참가자 코드가 없습니다. 아래에서 코드를 만들 수 있습니다.";
     const visibleCodes = rows.map((p) => p.code);
     const header = $("#headerCheck");
     const selectedVisible = visibleCodes.filter((c) => state.selected.has(c)).length;
@@ -1038,7 +1108,13 @@ a.btn.primary {
     $("#exportBtn").disabled = state.selected.size === 0;
     $("#applyPlan").disabled = state.selected.size === 0;
   }
-  ["#searchInput", "#statusFilter", "#planFilter", "#errorFilter"].forEach((id) => $(id).addEventListener("input", render));
+  ["#searchInput", "#statusFilter", "#planFilter", "#errorFilter", "#sortOrder"].forEach((id) => $(id).addEventListener("input", render));
+  // 구분을 바꾸면 다른 구분에서 골라 둔 코드는 선택에서 빼서, 테스트 기록이 엑셀에 섞이지 않게 합니다.
+  $("#groupFilter").addEventListener("input", () => {
+    const byCode = new Map(state.participants.map((p) => [p.code, p]));
+    state.selected = new Set([...state.selected].filter((c) => byCode.has(c) && inGroup(byCode.get(c))));
+    render();
+  });
 
   /* ---------- 선택 ---------- */
   $("#rows").addEventListener("change", async (e) => {

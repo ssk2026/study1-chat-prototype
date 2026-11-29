@@ -45,6 +45,22 @@
 
       <section class="toolbar" aria-label="검색과 일괄 작업">
         <div class="filters">
+          <label class="field"><span>참가자 구분</span>
+            <select id="groupFilter">
+              <option value="real">실제 참가자</option>
+              <option value="test">테스트 코드</option>
+              <option value="all">모두</option>
+            </select>
+          </label>
+          <label class="field"><span>정렬</span>
+            <select id="sortOrder">
+              <option value="started-desc">시작 시각 최신순</option>
+              <option value="started-asc">시작 시각 오래된 순</option>
+              <option value="completed-desc">완료 시각 최신순</option>
+              <option value="completed-asc">완료 시각 오래된 순</option>
+              <option value="code">코드 순</option>
+            </select>
+          </label>
           <label class="field"><span>코드 검색</span><input id="searchInput" inputmode="numeric" placeholder="예: 9000" /></label>
           <label class="field"><span>전체 상태</span>
             <select id="statusFilter">
@@ -88,6 +104,7 @@
               <th>과제 2 (자율주행 딜레마)</th>
               <th>사후 설문·디브리핑</th>
               <th>오류</th>
+              <th>시작 · 완료</th>
               <th>최근 접속</th>
               <th></th>
             </tr>

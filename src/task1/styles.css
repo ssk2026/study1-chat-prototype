@@ -2266,6 +2266,69 @@ body:not(.ranking-mode) .decision-head > div:first-child {
   border-color: var(--brand);
   box-shadow: 0 0 0 3px var(--brand-soft);
 }
+/* 참가 환경 확인 (PC·노트북 여부) */
+.device-check {
+  margin: 18px 0 4px;
+  padding: 0;
+  border: 0;
+}
+.device-check legend {
+  margin-bottom: 10px;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 800;
+}
+.device-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.device-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 50px;
+  padding: 0 16px;
+  border: 1px solid #bccbc5;
+  border-radius: 11px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.device-option input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--brand);
+}
+.device-option:has(input:checked) {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.device-option:has(input:focus-visible) {
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+.device-notice {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px solid #f0c9c4;
+  border-radius: 11px;
+  background: #fdf3f2;
+}
+.device-notice[hidden],
+.code-entry[hidden] {
+  display: none;
+}
+.device-notice strong {
+  color: var(--danger);
+  font-size: 14px;
+}
+.access-card .device-notice p {
+  margin: 6px 0 0;
+}
+.code-entry {
+  margin-top: 18px;
+}
 .access-error {
   min-height: 20px;
   color: var(--danger);

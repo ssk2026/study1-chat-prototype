@@ -1233,6 +1233,19 @@
     requestStudyFullscreen();
     beginParticipant(true);
   });
+  // 참가 환경 확인: '예'(PC·노트북)일 때만 참가자 코드 입력칸을 보여 줍니다.
+  function showDeviceAnswer(answer) {
+    const radio = $(`input[name="deviceType"][value="${answer}"]`);
+    if (radio) radio.checked = true;
+    $("#codeEntry").hidden = answer !== "yes";
+    $("#deviceNotice").hidden = answer !== "no";
+    if (answer !== "yes") $("#codeError").textContent = "";
+  }
+  $("#deviceCheck").addEventListener("change", (e) => {
+    if (e.target.name !== "deviceType") return;
+    showDeviceAnswer(e.target.value);
+    if (e.target.value === "yes") $("#participantCode").focus();
+  });
   $("#validateCode").addEventListener("click", validateCode);
   $("#participantCode").addEventListener("keydown", (e) => {
     if (e.key === "Enter") validateCode();
@@ -1321,7 +1334,8 @@
     const remembered = window.ResearchAPI.recalledParticipantCode();
     $("#participantCode").focus();
     if (/^\d{8}$/.test(remembered)) {
-      // 과제 2에서 넘어온 경우: 같은 코드로 바로 이어서 시작합니다 (동의는 이미 기록됨).
+      // 과제 2에서 넘어온 경우: 같은 코드로 바로 이어서 시작합니다 (동의·환경 확인은 이미 함).
+      showDeviceAnswer("yes");
       $("#participantCode").value = remembered;
       validateCode();
     }

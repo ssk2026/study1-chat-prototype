@@ -283,13 +283,14 @@
       ? list
           .map((c) => {
             const l = labelById(c.label_id);
+            const busy = locked || c.pending ? "disabled" : "";
             return `<li class="coding-item${state.focusCoding === c.id ? " focus" : ""}" data-id="${c.id}" style="--label-color:${l.color}">
-              <div class="row"><select data-relabel="${c.id}" ${locked ? "disabled" : ""} aria-label="레이블 바꾸기">${labelOptions(c.label_id)}</select><span class="muted small">${SPEAKERS[c.speaker]}</span></div>
+              <div class="row"><select data-relabel="${c.id}" ${busy} aria-label="레이블 바꾸기">${labelOptions(c.label_id)}</select><span class="muted small">${SPEAKERS[c.speaker]}${c.pending ? " · 저장 중…" : ""}</span></div>
               <q>${esc(c.quote)}</q>
               <div class="actions">
-                <button class="btn small" type="button" data-show="${c.id}">대화에서 보기</button>
-                <button class="btn small" type="button" data-range="${c.id}" ${locked ? "disabled" : ""}>범위 다시 지정</button>
-                <button class="btn small danger" type="button" data-delete="${c.id}" ${locked ? "disabled" : ""}>삭제</button>
+                <button class="btn small" type="button" data-show="${c.id}" ${c.pending ? "disabled" : ""}>대화에서 보기</button>
+                <button class="btn small" type="button" data-range="${c.id}" ${busy}>범위 다시 지정</button>
+                <button class="btn small danger" type="button" data-delete="${c.id}" ${busy}>삭제</button>
               </div>
             </li>`;
           })
@@ -307,16 +308,29 @@
       renderParticipants();
     } catch {}
   }
+  // 저장이 끝나면 서버에서 전체를 다시 불러오지 않고, 화면에 있는 대화·목록만 고칩니다 (코딩 반영을 빠르게).
+  const findCoding = (id) => state.current?.codings.find((c) => c.id === id);
+  function bumpMyCodings(code, delta) {
+    const p = state.participants.find((x) => x.code === code);
+    if (!p) return;
+    p.myCodings = Math.max(0, (p.myCodings ?? 0) + delta);
+    renderParticipants();
+  }
 
   $("#codingList").addEventListener("change", async (e) => {
     const select = e.target.closest("select[data-relabel]");
     if (!select) return;
     try {
-      await api("updateCoding", { id: Number(select.dataset.relabel), labelId: select.value });
+      const id = Number(select.dataset.relabel);
+      await api("updateCoding", { id, labelId: select.value });
+      const coding = findCoding(id);
+      if (coding) coding.label_id = select.value;
+      state.focusCoding = id;
+      renderConversation();
       toast(`레이블을 '${labelById(select.value).name}'(으)로 바꿨습니다.`);
-      await refreshCurrent(Number(select.dataset.relabel));
     } catch (error) {
       toast(error.message);
+      renderCodingList();
     }
   });
   $("#codingList").addEventListener("click", async (e) => {
@@ -347,9 +361,13 @@
         return;
       }
       try {
-        await api("deleteCoding", { id: Number(del.dataset.delete) });
+        const id = Number(del.dataset.delete);
+        const cur = state.current;
+        await api("deleteCoding", { id });
+        cur.codings = cur.codings.filter((c) => c.id !== id);
+        if (state.current === cur) renderConversation();
+        bumpMyCodings(cur.code, -1);
         toast("삭제했습니다.");
-        await refreshCurrent();
       } catch (error) {
         toast(error.message);
       }
@@ -379,27 +397,53 @@
     return { messageId: Number(startBox.dataset.mid), start, end };
   }
 
+  // 드래그하면 형광펜 표시를 바로 그리고, 저장은 뒤에서 합니다. 저장에 실패하면 표시를 거둡니다.
+  let pendingSeq = 0;
   async function applyLabel(labelId, selection) {
-    if (state.current?.completedAt) return toast("코딩 완료 상태입니다. 수정하려면 '완료 취소'를 누르세요.");
+    const cur = state.current;
+    if (cur?.completedAt) return toast("코딩 완료 상태입니다. 수정하려면 '완료 취소'를 누르세요.");
+    const message = cur?.messages.find((m) => m.id === selection.messageId);
+    if (!message) return;
+    const pending = {
+      id: `pending-${(pendingSeq += 1)}`,
+      pending: true,
+      message_id: message.id,
+      label_id: labelId,
+      speaker: message.role === "user" ? "participant" : "ai",
+      quote: message.content.slice(selection.start, selection.end),
+      start_offset: selection.start,
+      end_offset: selection.end,
+      memo: "",
+    };
+    cur.codings.push(pending);
+    getSelection().removeAllRanges();
+    state.focusCoding = pending.id;
+    renderConversation();
     try {
-      const { coding } = await api("addCoding", { code: state.current.code, messageId: selection.messageId, labelId, start: selection.start, end: selection.end });
-      getSelection().removeAllRanges();
+      const { coding } = await api("addCoding", { code: cur.code, messageId: selection.messageId, labelId, start: selection.start, end: selection.end });
+      cur.codings = cur.codings.map((c) => (c === pending ? coding : c));
+      if (state.focusCoding === pending.id) state.focusCoding = coding.id;
+      bumpMyCodings(cur.code, 1);
       toast(`${SPEAKERS[coding.speaker]} · ${labelById(labelId).name} +1`);
-      await refreshCurrent(coding.id);
     } catch (error) {
+      cur.codings = cur.codings.filter((c) => c !== pending);
       toast(error.message);
     }
+    if (state.current === cur) renderConversation();
   }
   async function applyRange(selection) {
     const coding = state.current.codings.find((c) => c.id === state.rangeEdit);
     if (!coding || coding.message_id !== selection.messageId) return toast("원래 코딩과 같은 메시지 안에서 드래그해 주세요.");
     try {
       await api("updateCoding", { id: coding.id, start: selection.start, end: selection.end });
+      const message = state.current.messages.find((m) => m.id === coding.message_id);
+      Object.assign(coding, { start_offset: selection.start, end_offset: selection.end, quote: message ? message.content.slice(selection.start, selection.end) : coding.quote });
       getSelection().removeAllRanges();
       state.rangeEdit = null;
-      toast("근거 범위를 바꿨습니다.");
+      state.focusCoding = coding.id;
       renderPalette();
-      await refreshCurrent(coding.id);
+      renderConversation();
+      toast("근거 범위를 바꿨습니다.");
     } catch (error) {
       toast(error.message);
     }
@@ -445,7 +489,8 @@
   $("#messages").addEventListener("click", (e) => {
     const mark = e.target.closest("mark[data-ids]");
     if (!mark || !getSelection().isCollapsed) return;
-    state.focusCoding = Number(mark.dataset.ids.split(" ").pop());
+    const last = mark.dataset.ids.split(" ").pop();
+    state.focusCoding = /^\d+$/.test(last) ? Number(last) : last; // 저장 중인 코딩은 임시 id(문자열)
     renderCodingList();
     $(`.coding-item[data-id="${state.focusCoding}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   });

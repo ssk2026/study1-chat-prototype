@@ -389,7 +389,7 @@
       .join("");
     const nameOf = (id) => data.coders?.[id] || `코더 ${id}`;
     $("#roundUnassigned").innerHTML = data.unassigned.length
-      ? `<span class="muted small">차수가 없는 실제 참가자 ${data.unassigned.length}명 · 누르면 위에서 고른 차수에 넣습니다.</span><div class="chips">${data.unassigned
+      ? `<span class="muted small">차수가 없는 실제 참가자 ${data.unassigned.length}명${data.rounds.length ? " (코더에게 보이지 않음)" : ""} · 누르면 위에서 고른 차수에 넣습니다.</span><div class="chips">${data.unassigned
           .map((code) => `<button class="chip add" type="button" data-round-add="${esc(code)}">+ ${esc(code)}</button>`)
           .join("")}</div>`
       : `<span class="muted small">대화가 있는 실제 참가자는 모두 차수가 정해졌습니다.</span>`;

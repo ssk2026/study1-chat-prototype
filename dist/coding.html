@@ -1094,7 +1094,7 @@ body.armed .msg-text *::selection {
         const divider = m.task_code !== lastTask ? `<div class="task-divider">${esc(TASK_NAMES[m.task_code] ?? m.task_code)}</div>` : "";
         lastTask = m.task_code;
         const who = m.role === "user" ? "참가자" : "AI";
-        return `${divider}<article class="msg ${m.role === "user" ? "user" : "assistant"}"><span class="msg-meta">${who}${m.turn_index ? ` · ${m.turn_index}턴` : ""}</span><div class="msg-text" data-mid="${m.id}">${highlighted(m, cur.codings)}</div></article>`;
+        return `${divider}<article class="msg ${m.role === "user" ? "user" : "assistant"}"><span class="msg-meta">${who}${m.opening ? " · 첫 메시지" : m.turn_index ? ` · ${m.turn_index}턴` : ""}</span><div class="msg-text" data-mid="${m.id}">${highlighted(m, cur.codings)}</div></article>`;
       })
       .join("");
     renderScores();

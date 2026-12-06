@@ -140,6 +140,20 @@
         <div class="table-wrap inner"><table class="grid compact"><thead><tr><th>코더 번호</th><th>이름</th><th>상태</th><th>등록</th><th></th></tr></thead><tbody id="coderRows"></tbody></table></div>
       </section>
 
+      <section class="tab-view panel-block" data-view="coding" id="roundPanel" hidden>
+        <h2 class="tab-title">코딩 차수</h2>
+        <p class="muted small">참가자를 1차·2차로 나눠 코딩합니다. 예를 들어 1차에서 5명을 코딩하고, 1차 신뢰도와 불일치 항목을 보며 코딩 매뉴얼과 기준을 합의한 뒤 2차에서 나머지를 코딩합니다. 코더의 '코딩' 화면에서 참가자가 차수별로 묶여 보입니다. 차수에서 빼거나 옮겨도 이미 한 코딩과 합의는 그대로 남습니다.</p>
+        <form class="create-form" id="roundForm">
+          <label class="field inline"><span>차수</span><select id="roundSelect"></select></label>
+          <label class="field inline"><span>인원</span><input id="roundCount" type="number" min="1" max="500" value="5" /></label>
+          <button class="btn" type="button" id="roundRandom">미배정에서 무작위로 추가</button>
+          <label class="field inline round-codes"><span>코드 직접 입력</span><input id="roundCodes" placeholder="예: 38475012, 51230987" /></label>
+          <button class="btn" type="submit">코드 추가</button>
+        </form>
+        <div class="round-unassigned" id="roundUnassigned"></div>
+        <div class="round-cards" id="roundCards"></div>
+      </section>
+
       <section class="tab-view panel-block create" data-view="codes" hidden>
         <h2 class="tab-title">참가자 코드 만들기</h2>
         <p class="muted small">새 코드는 '참가자 현황'에 바로 나타나고 자동으로 선택됩니다. 거기서 엑셀로 내려받아 코드 목록을 챙길 수 있습니다.</p>

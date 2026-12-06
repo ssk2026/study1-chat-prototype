@@ -13,7 +13,7 @@ process.env.NODE_ENV = "test";
 const PRIMARY_KEYS = { sessions: "id", task1_rankings: "session_id", task2_opinions: "session_id", participant_codes: "code", messages: "id", events: "id" };
 
 export function createBackend(seed = {}) {
-  const db = { sessions: [], messages: [], events: [], task1_rankings: [], task2_opinions: [], participant_codes: [], error_logs: [], coders: [], coding_labels: [], codings: [], coding_status: [], coding_consensus: [], coding_consensus_notes: [], ...structuredClone(seed) };
+  const db = { sessions: [], messages: [], events: [], task1_rankings: [], task2_opinions: [], participant_codes: [], error_logs: [], coders: [], coding_labels: [], codings: [], coding_status: [], coding_consensus: [], coding_consensus_notes: [], coding_round_members: [], ...structuredClone(seed) };
   const calls = [];
   const openaiCalls = [];
   let idCounter = 1;

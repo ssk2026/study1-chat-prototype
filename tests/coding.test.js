@@ -325,3 +325,74 @@ test("consensus: 관리자는 볼 수만 있고, 완료하지 않은 코더는 �
     assert.equal((await call(coderPOST, { action: "saveConsensusNote", code: "90000001", messageId: 3, rationale: "x" }, h3)).status, 403);
   },
 ));
+
+/* ---------------- 코딩 차수 ---------------- */
+test("rounds: 관리자가 차수별 참가자를 정하고(옮기기·빼기), 코더 목록에 차수가 붙는다", withBackend(
+  seed({
+    participant_codes: [
+      { code: "90000001", session_id: S1, task2_session_id: S2 },
+      { code: "90000002", session_id: SX, task2_session_id: null },
+      { code: "11111111", session_id: "aaaaaaaa-0000-4000-8000-00000000000t", task2_session_id: null },
+      { code: "90000003", session_id: null, task2_session_id: null },
+    ],
+    messages: [
+      ...seed().messages,
+      msg(20, "aaaaaaaa-0000-4000-8000-00000000000t", "user", "테스트", "t1", "2026-11-23T00:00:01Z"),
+      msg(21, "aaaaaaaa-0000-4000-8000-00000000000t", "assistant", "테스트 응답", "t1", "2026-11-23T00:00:02Z"),
+    ],
+  }),
+  async () => {
+    const admin = await loginAdmin();
+    let res = await call(adminPOST, { action: "codingRounds" }, admin);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(res.body.rounds, []);
+    assert.deepEqual(res.body.unassigned, ["90000001", "90000002"], "대화가 있는 실제 참가자만 (테스트 코드·대화 없는 코드 제외)");
+
+    assert.equal((await call(adminPOST, { action: "setRoundMembers", round: 0, add: ["90000001"] }, admin)).status, 400);
+    assert.equal((await call(adminPOST, { action: "setRoundMembers", round: 1, add: ["12345678"] }, admin)).status, 400, "없는 코드");
+
+    res = await call(adminPOST, { action: "setRoundMembers", round: 1, add: ["90000001"] }, admin);
+    await call(adminPOST, { action: "setRoundMembers", round: 2, add: ["90000002"] }, admin);
+    res = await call(adminPOST, { action: "codingRounds" }, admin);
+    assert.deepEqual(res.body.rounds.map((r) => [r.round, r.codes.map((c) => c.code)]), [[1, ["90000001"]], [2, ["90000002"]]]);
+    assert.deepEqual(res.body.unassigned, []);
+
+    res = await call(adminPOST, { action: "setRoundMembers", round: 1, add: ["90000002"] }, admin);
+    assert.deepEqual(res.body.rounds.map((r) => [r.round, r.codes.map((c) => c.code)]), [[1, ["90000001", "90000002"]]], "다른 차수에서 옮겨 옴");
+    res = await call(adminPOST, { action: "setRoundMembers", round: 1, remove: ["90000002"] }, admin);
+    assert.deepEqual(res.body.unassigned, ["90000002"]);
+
+    const list = await call(coderPOST, { action: "participants" }, await loginCoder("101"));
+    assert.deepEqual(list.body.participants.map((p) => [p.code, p.round]), [["11111111", null], ["90000001", 1], ["90000002", null]]);
+    assert.equal((await call(adminPOST, { action: "codingRounds" })).status, 401, "관리자만");
+  },
+));
+
+test("rounds: 차수 보고서에 차수 전체 신뢰도·참가자별 신뢰도·불일치 항목·최종 값이 담긴다", withBackend(seed(), async () => {
+  const admin = await loginAdmin();
+  await call(adminPOST, { action: "setRoundMembers", round: 1, add: ["90000001", "90000002"] }, admin);
+  const { h1 } = await bothCompleted();
+  await call(coderPOST, { action: "saveConsensusNote", code: "90000001", messageId: 3, rationale: "수용" }, h1);
+  await call(coderPOST, { action: "saveConsensusDecision", code: "90000001", messageId: 3, labels: ["yielding"], rationale: "Y1" }, h1);
+
+  const res = await call(adminPOST, { action: "roundReport", round: 1 }, admin);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const r = res.body;
+  assert.deepEqual(r.codes, ["90000001", "90000002"]);
+  assert.deepEqual(r.participants.map((p) => [p.code, p.ready]), [["90000001", true], ["90000002", false]], "두 코더가 완료하지 않은 참가자는 대기");
+  assert.deepEqual([r.participants[0].disagreed, r.participants[0].decided, r.participants[0].pending], [2, 1, 1]);
+  assert.equal(r.participants[0].finalScores.participant.yielding, 1);
+
+  const pair = (await call(coderPOST, { action: "compare", code: "90000001" }, h1)).body.pairs[0].overall;
+  assert.equal(r.reliability.length, 1);
+  assert.deepEqual([r.reliability[0].coderA, r.reliability[0].coderB, r.reliability[0].participants], ["101", "202", 1]);
+  assert.equal(r.reliability[0].overall.kappa, pair.kappa, "참가자 한 명이면 차수 전체 = 참가자 값");
+  assert.equal(r.reliability[0].overall.agreement, pair.agreement);
+  assert.equal(r.reliability[0].perLabel.find((l) => l.labelId === "dominant").both, 1);
+  assert.deepEqual(r.coderNames, { 101: "코더1", 202: "코더2" });
+
+  assert.deepEqual(r.disagreements.map((d) => [d.messageId, d.status]), [[3, "decided"], [4, "pending"]]);
+  assert.equal(r.disagreements[0].coders[0].rationale, "수용");
+  assert.equal(r.finalCodings.length, 6);
+  assert.equal((await call(adminPOST, { action: "roundReport", round: 3 }, admin)).body.codes.length, 0);
+}));

@@ -151,14 +151,21 @@
   function renderParticipants() {
     const q = $("#participantSearch").value.trim();
     const list = state.participants.filter((p) => !q || p.code.includes(q));
-    $("#participantList").innerHTML = list.length
-      ? list
-          .map(
-            (p) =>
-              `<li><button type="button" data-code="${esc(p.code)}" class="${state.current?.code === p.code ? "current" : ""}"><span class="pcode">${esc(p.code)}</span>${participantStatus(p)}<small>대화 ${p.exchanges.task1 + p.exchanges.task2}턴</small></button></li>`,
-          )
-          .join("")
-      : `<li class="muted small" style="padding:10px">코딩할 대화가 있는 참가자가 없습니다.</li>`;
+    const item = (p) =>
+      `<li><button type="button" data-code="${esc(p.code)}" class="${state.current?.code === p.code ? "current" : ""}"><span class="pcode">${esc(p.code)}</span>${participantStatus(p)}<small>대화 ${p.exchanges.task1 + p.exchanges.task2}턴</small></button></li>`;
+    // 관리자가 코딩 차수(1차·2차…)를 정했으면 차수별로 묶어 보여 줍니다.
+    const hasRounds = state.participants.some((p) => p.round != null);
+    let html = "";
+    if (hasRounds) {
+      const groups = new Map();
+      for (const p of list) groups.set(p.round ?? 0, [...(groups.get(p.round ?? 0) ?? []), p]);
+      for (const round of [...groups.keys()].sort((a, b) => (a || 99) - (b || 99))) {
+        const members = groups.get(round);
+        const done = members.filter((p) => p.myCompleted).length;
+        html += `<li class="round-head">${round ? `${round}차` : "차수 없음"}<span>${round ? `내 완료 ${done}/${members.length}` : `${members.length}명`}</span></li>${members.map(item).join("")}`;
+      }
+    } else html = list.map(item).join("");
+    $("#participantList").innerHTML = list.length ? html : `<li class="muted small" style="padding:10px">코딩할 대화가 있는 참가자가 없습니다.</li>`;
   }
   $("#participantSearch").addEventListener("input", renderParticipants);
   $("#participantList").addEventListener("click", (e) => {

@@ -404,6 +404,7 @@ test("rounds: 차수 표 마이그레이션 전에도 코딩 목록은 열리고
   const rounds = await call(adminPOST, { action: "codingRounds" }, await loginAdmin());
   assert.equal(rounds.status, 503);
   assert.match(rounds.body.error, /coding_round_members/);
+}));
 
 test("consensus: 한 메시지에 같은 범주를 여러 문장에 붙이면 개수로 세고, 개수가 다르면 불일치로 합의한다", withBackend(seed(), async () => {
   const h1 = await loginCoder("101");

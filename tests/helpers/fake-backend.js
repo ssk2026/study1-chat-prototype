@@ -57,6 +57,8 @@ export function createBackend(seed = {}) {
     const body = init?.body ? JSON.parse(init.body) : undefined;
     calls.push({ method, table, params: Object.fromEntries(params), prefer, body });
     const rows = db[table];
+    // 시드에서 표를 null로 두면 마이그레이션을 실행하지 않은 상태(PostgREST 404 PGRST205)를 흉내 냅니다.
+    if (rows === null) return { missing: { code: "PGRST205", message: `Could not find the table 'public.${table}' in the schema cache` } };
     if (!rows) throw new Error(`fake-backend: 알 수 없는 테이블 ${table}`);
     const match = parseFilters(params);
 
@@ -106,6 +108,7 @@ export function createBackend(seed = {}) {
     const url = new URL(typeof input === "string" ? input : input.url);
     if (url.hostname === "supabase.test") {
       const data = handleSupabase(url, init);
+      if (data?.missing) return new Response(JSON.stringify(data.missing), { status: 404 });
       return new Response(data == null ? "" : JSON.stringify(data), { status: 200 });
     }
     if (url.hostname === "api.openai.com") {

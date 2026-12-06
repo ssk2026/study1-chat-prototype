@@ -396,3 +396,12 @@ test("rounds: 차수 보고서에 차수 전체 신뢰도·참가자별 신뢰�
   assert.equal(r.finalCodings.length, 6);
   assert.equal((await call(adminPOST, { action: "roundReport", round: 3 }, admin)).body.codes.length, 0);
 }));
+
+test("rounds: 차수 표 마이그레이션 전에도 코딩 목록은 열리고, 관리자에게는 어떤 표가 없는지 알려 준다", withBackend(seed({ coding_round_members: null }), async () => {
+  const list = await call(coderPOST, { action: "participants" }, await loginCoder("101"));
+  assert.equal(list.status, 200, JSON.stringify(list.body));
+  assert.deepEqual(list.body.participants.map((p) => p.round), [null, null]);
+  const rounds = await call(adminPOST, { action: "codingRounds" }, await loginAdmin());
+  assert.equal(rounds.status, 503);
+  assert.match(rounds.body.error, /coding_round_members/);
+}));

@@ -384,8 +384,13 @@ test("rounds: 차수 보고서에 차수 전체 신뢰도·참가자별 신뢰�
   assert.equal(r.participants[0].finalScores.participant.yielding, 1);
 
   const pair = (await call(coderPOST, { action: "compare", code: "90000001" }, h1)).body.pairs[0].overall;
-  assert.equal(r.reliability.length, 1);
+  assert.deepEqual(r.reliability.map((x) => x.scope), [null, "TASK_1_DESERT", "TASK_2_CONFLICT"], "전체 · 과제 1 · 과제 2");
   assert.deepEqual([r.reliability[0].coderA, r.reliability[0].coderB, r.reliability[0].participants], ["101", "202", 1]);
+  // 과제별 칸 수의 합 = 전체 칸 수
+  assert.equal(r.reliability[1].overall.cells + r.reliability[2].overall.cells, r.reliability[0].overall.cells);
+  assert.equal(r.reliability[1].perLabel.find((l) => l.labelId === "dominant").both, 1, "과제 1 메시지의 일치");
+  assert.equal(r.reliability[2].perLabel.find((l) => l.labelId === "dominant").both, 0);
+  assert.deepEqual(r.pairs.map((x) => x.scope), [null, "TASK_1_DESERT", "TASK_2_CONFLICT"]);
   assert.equal(r.reliability[0].overall.kappa, pair.kappa, "참가자 한 명이면 차수 전체 = 참가자 값");
   assert.equal(r.reliability[0].overall.agreement, pair.agreement);
   assert.equal(r.reliability[0].perLabel.find((l) => l.labelId === "dominant").both, 1);
@@ -484,4 +489,27 @@ test("rounds: 차수를 정하면 코더에게는 차수에 넣은 참가자만 
 
   const rounds = await call(adminPOST, { action: "codingRounds" }, admin);
   assert.deepEqual(rounds.body.unassigned, ["90000002"], "관리자는 미배정도 봄");
+}));
+
+test("compare: 신뢰도를 전체 · 과제 1 · 과제 2로 나눠 보고, 요약에 여러 참가자를 합친 값이 나온다", withBackend(seed(), async () => {
+  const { h1 } = await bothCompleted();
+  // bothCompleted: 과제 1 메시지 1 일치(지배), 3 불일치, 4 불일치 / 과제 2는 코딩 없음
+  const all = await call(coderPOST, { action: "compare", code: "90000001" }, h1);
+  const t1 = await call(coderPOST, { action: "compare", code: "90000001", task: "TASK_1_DESERT" }, h1);
+  const t2 = await call(coderPOST, { action: "compare", code: "90000001", task: "TASK_2_CONFLICT" }, h1);
+  assert.equal(t1.body.task, "TASK_1_DESERT");
+  const cells = (r) => r.body.pairs[0].units.cells;
+  assert.equal(cells(t1) + cells(t2), cells(all));
+  assert.equal(t2.body.pairs[0].overall.both + t2.body.pairs[0].overall.aOnly + t2.body.pairs[0].overall.bOnly, 0, "과제 2는 코딩 없음");
+  assert.equal(t1.body.pairs[0].disagreements.length, 2);
+  assert.equal((await call(coderPOST, { action: "compare", code: "90000001", task: "TASK_9" }, h1)).status, 400);
+
+  const summary = await call(coderPOST, { action: "summary", task: "TASK_1_DESERT" }, h1);
+  assert.equal(summary.body.task, "TASK_1_DESERT");
+  assert.equal(summary.body.results[0].kappa, t1.body.pairs[0].overall.kappa);
+  assert.deepEqual(summary.body.results[0].consensus, { disagreed: 2, decided: 0 });
+  assert.equal(summary.body.totals.length, 1);
+  assert.deepEqual([summary.body.totals[0].participants, summary.body.totals[0].kappa], [1, t1.body.pairs[0].overall.kappa], "참가자 한 명이면 합계 = 참가자 값");
+  const summary2 = await call(coderPOST, { action: "summary", task: "TASK_2_CONFLICT" }, h1);
+  assert.deepEqual(summary2.body.results[0].consensus, { disagreed: 0, decided: 0 });
 }));

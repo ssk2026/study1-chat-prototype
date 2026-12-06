@@ -661,15 +661,26 @@
   /* ---------------- 일치율 비교 ---------------- */
   async function loadSummary() {
     try {
-      const [{ results }, { participants }] = await Promise.all([api("summary"), api("participants")]);
+      const task = $("#compareTask").value;
+      const [{ results, totals = [] }, { participants }] = await Promise.all([api("summary", { task }), api("participants")]);
+      $("#compareTaskNote").textContent = `${task ? TASK_NAMES[task] : "과제 1 + 과제 2"}의 메시지만으로 계산합니다. '합계'는 참가자를 모두 합친 칸으로 계산한 값입니다(참가자별 kappa의 평균이 아님).`;
+      const totalRows = results.length
+        ? totals
+            .map(
+              (t) =>
+                `<tr class="total-row"><td><strong>합계</strong> <span class="muted small">${t.participants}명</span></td><td>${esc(coderName(t.coderA, t.nameA))} · ${esc(coderName(t.coderB, t.nameB))}</td><td class="num">${pct(t.agreement)}</td><td class="num">${num(t.kappa)}</td><td class="num">${pct(t.positiveAgreement)}</td><td class="num">${t.agreedMessages}</td><td class="num">${t.disagreedMessages}</td><td></td></tr>`,
+            )
+            .join("")
+        : "";
       $("#summaryRows").innerHTML = results.length
-        ? results
+        ? totalRows +
+          results
             .map(
               (r) =>
                 `<tr><td><strong>${esc(r.code)}</strong></td><td>${esc(coderName(r.coderA, r.nameA))} · ${esc(coderName(r.coderB, r.nameB))}</td><td class="num">${pct(r.agreement)}</td><td class="num">${num(r.kappa)}</td><td class="num">${pct(r.positiveAgreement)}</td><td class="num">${r.agreedMessages}</td><td class="num">${r.disagreedMessages}</td><td><button class="btn small" type="button" data-compare="${esc(r.code)}">자세히</button></td></tr>`,
             )
             .join("")
-        : `<tr><td colspan="8" class="muted">아직 두 코더가 모두 완료한 참가자가 없습니다.</td></tr>`;
+        : `<tr><td colspan="8" class="muted">${task ? "이 과제에서 " : ""}아직 두 코더가 모두 완료한 참가자가 없습니다.</td></tr>`;
       const waiting = state.role === "coder" ? participants.filter((p) => p.myCompleted && p.completedCount < 2).map((p) => p.code) : [];
       $("#waitingNote").textContent = waiting.length ? `내가 완료했지만 다른 코더가 아직 완료하지 않은 참가자: ${waiting.join(", ")}` : "";
     } catch (error) {
@@ -680,6 +691,11 @@
     const button = e.target.closest("[data-compare]");
     if (button) showCompare(button.dataset.compare);
   });
+  $("#compareTask").addEventListener("change", () => {
+    loadSummary();
+    // 열어 둔 참가자 상세도 같은 과제 기준으로 다시 보여 줍니다.
+    if (state.compareCode) showCompare(state.compareCode, { scroll: false });
+  });
 
   function scoreCompare(pair, labels, names = {}) {
     const used = labels.filter((l) => l.id in pair.scores.coderA.participant);
@@ -689,7 +705,7 @@
       .map((l) => {
         const per = pair.perLabel.find((x) => x.labelId === l.id) ?? {};
         const a = pair.scores.coderA, b = pair.scores.coderB;
-        return `<tr><td><span class="dot" style="--label-color:${l.color}"></span>${esc(l.name)}</td><td class="num">${a.participant[l.id]}</td><td class="num">${b.participant[l.id]}</td><td class="num">${a.ai[l.id]}</td><td class="num">${b.ai[l.id]}</td><td class="num">${per.both ?? 0}</td><td class="num">${per.aOnly ?? 0}</td><td class="num">${per.bOnly ?? 0}</td><td class="num">${num(per.kappa)}</td></tr>`;
+        return `<tr><td><span class="dot" style="--label-color:${l.color}"></span>${esc(l.name)}</td><td class="num">${a.participant[l.id]}</td><td class="num">${b.participant[l.id]}</td><td class="num">${a.ai[l.id]}</td><td class="num">${b.ai[l.id]}</td><td class="num">${per.both ?? 0}</td><td class="num">${per.aOnly ?? 0}</td><td class="num">${per.bOnly ?? 0}</td><td class="num" title="${(per.both ?? 0) + (per.aOnly ?? 0) + (per.bOnly ?? 0) ? "" : "두 코더 모두 이 범주를 쓰지 않아 kappa를 계산할 수 없음"}">${(per.both ?? 0) + (per.aOnly ?? 0) + (per.bOnly ?? 0) ? num(per.kappa) : "-"}</td></tr>`;
       })
       .join("")}</tbody></table>`;
   }
@@ -703,11 +719,13 @@
       })
       .join("");
   }
-  async function showCompare(code) {
+  async function showCompare(code, { scroll = true } = {}) {
     const box = $("#compareDetail");
+    const task = $("#compareTask").value;
+    state.compareCode = code;
     box.innerHTML = `<p class="muted">불러오는 중…</p>`;
     try {
-      const data = await api("compare", { code });
+      const data = await api("compare", { code, task });
       if (!data.ready) {
         box.innerHTML = `<p class="muted">${esc(data.message)}</p>`;
         return;
@@ -718,7 +736,7 @@
       box.innerHTML = data.pairs
         .map(
           (pair) => `<div class="compare-detail">
-          <div class="detail-head"><h2>${esc(code)} · ${nameOf(pair.coderA)} vs ${nameOf(pair.coderB)}</h2>${pair.disagreements.length ? `<button class="btn small primary" type="button" data-to-consensus="${esc(code)}">불일치 합의하러 가기</button>` : ""}</div>
+          <div class="detail-head"><h2>${esc(code)} · ${nameOf(pair.coderA)} vs ${nameOf(pair.coderB)} <span class="pill none">${esc(task ? TASK_NAMES[task] : "전체")}</span></h2>${pair.disagreements.length ? `<button class="btn small primary" type="button" data-to-consensus="${esc(code)}">불일치 합의하러 가기</button>` : ""}</div>
           <div class="stat-row">
             <div class="stat"><span>전체 일치율 (메시지×레이블 ${pair.units.cells}칸)</span><strong>${pct(pair.overall.agreement)}</strong></div>
             <div class="stat"><span>Cohen's kappa</span><strong>${num(pair.overall.kappa)}</strong></div>
@@ -743,7 +761,7 @@
         </div>`,
         )
         .join("");
-      box.scrollIntoView({ block: "start", behavior: "smooth" });
+      if (scroll) box.scrollIntoView({ block: "start", behavior: "smooth" });
     } catch (error) {
       box.innerHTML = `<p class="form-error">${esc(error.message)}</p>`;
     }

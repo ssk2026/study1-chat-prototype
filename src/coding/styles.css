@@ -979,3 +979,12 @@ body.armed .msg-text *::selection {
     grid-template-columns: 1fr;
   }
 }
+
+.grid .total-row td {
+  background: var(--brand-soft);
+  font-weight: 700;
+}
+#compareTaskNote {
+  margin: 0;
+  align-self: end;
+}

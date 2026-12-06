@@ -676,6 +676,8 @@
   function appendSheet(XLSX, book, rows, name, widths, empty = "해당 기록이 없습니다.") {
     const sheet = XLSX.utils.json_to_sheet(rows.length ? rows : [{ 안내: empty }]);
     if (widths && rows.length) sheet["!cols"] = widths.map((wch) => ({ wch }));
+    // 엑셀에서 머리글의 ▼로 과제·참가자 등을 골라 볼 수 있게 자동 필터를 겁니다.
+    if (rows.length && sheet["!ref"]) sheet["!autofilter"] = { ref: sheet["!ref"] };
     XLSX.utils.book_append_sheet(book, sheet, name);
   }
   const CODING_STATUS = { agreed: "일치", decided: "합의", pending: "미합의" };
@@ -754,11 +756,14 @@
       { 항목: "만든 시각", 값: kst(data.generatedAt) },
       { 항목: "", 값: "" },
       { 항목: "신뢰도 계산", 값: "메시지 × 범주 칸마다 '이 메시지에 이 범주가 있는가'를 비교합니다(개수는 보지 않음). 차수 전체 값은 두 코더가 모두 완료한 참가자의 칸을 모두 합쳐 계산합니다. 합의 전 각자의 코딩 기준입니다." },
+      { 항목: "과제 구분", 값: "신뢰도 시트는 '과제' 열로 전체(과제 1 + 과제 2) · 과제 1 · 과제 2를 나눕니다. 머리글의 ▼(자동 필터)로 하나만 골라 보세요." },
       { 항목: "최종 값", 값: "메시지별 범주 개수(문장 수)입니다. 두 코더의 범주별 개수가 같으면 그 값, 다르면(개수만 달라도) 합의한 값이며, 미합의는 빈칸입니다. '턴별 코딩'은 참가자 발화와 그에 대한 AI 응답을 한 행으로 묶었습니다(턴 0 = AI 첫 메시지)." },
     ];
     appendSheet(XLSX, book, summary, "요약", [18, 100]);
 
+    const scopeName = (scope) => (scope ? TASK_NAMES[scope] ?? scope : "전체");
     const overall = data.reliability.map((r) => ({
+      과제: scopeName(r.scope),
       코더A: name(r.coderA),
       코더B: name(r.coderB),
       참가자수: r.participants,
@@ -771,15 +776,17 @@
       B만: r.overall.bOnly,
       둘다안함: r.overall.neither,
     }));
-    appendSheet(XLSX, book, overall, "차수 신뢰도", [12, 12, 8, 8, 8, 8, 12, 8, 6, 6, 8], "두 코더가 모두 완료한 참가자가 없습니다.");
+    appendSheet(XLSX, book, overall, "차수 신뢰도", [20, 12, 12, 8, 8, 8, 8, 12, 8, 6, 6, 8], "두 코더가 모두 완료한 참가자가 없습니다.");
 
     const perLabel = data.reliability.flatMap((r) =>
       r.perLabel.map((l) => ({
+        과제: scopeName(r.scope),
         코더A: name(r.coderA),
         코더B: name(r.coderB),
         범주: labelName(l.labelId),
         일치율: pct(l.agreement),
-        kappa: pct(l.kappa),
+        // 두 코더 모두 이 범주를 쓰지 않았으면 kappa는 정의되지 않으므로 비웁니다.
+        kappa: l.both + l.aOnly + l.bOnly ? pct(l.kappa) : "",
         코딩한칸일치율: pct(l.positiveAgreement),
         둘다코딩: l.both,
         A만: l.aOnly,
@@ -787,13 +794,14 @@
         둘다안함: l.neither,
       })),
     );
-    appendSheet(XLSX, book, perLabel, "범주별 신뢰도", [12, 12, 18, 8, 8, 12, 8, 6, 6, 8], "두 코더가 모두 완료한 참가자가 없습니다.");
+    appendSheet(XLSX, book, perLabel, "범주별 신뢰도", [20, 12, 12, 18, 8, 8, 12, 8, 6, 6, 8], "두 코더가 모두 완료한 참가자가 없습니다.");
 
     const byCode = new Map(data.participants.map((p) => [p.code, p]));
     const perParticipant = [
       ...data.pairs.map((r) => {
         const p = byCode.get(r.code);
         return {
+          과제: scopeName(r.scope),
           참가자코드: r.code,
           상태: "비교 가능",
           코더A: name(r.coderA),
@@ -804,15 +812,14 @@
           코딩한칸일치율: pct(r.positiveAgreement),
           일치메시지: r.codedMessages.agreed,
           불일치메시지: r.codedMessages.disagreed,
-          합의완료: p.decided,
-          미합의: p.pending,
+          ...(r.scope ? {} : { 합의완료: p.decided, 미합의: p.pending }),
         };
       }),
       ...data.participants
         .filter((p) => !p.ready)
-        .map((p) => ({ 참가자코드: p.code, 상태: `대기 (완료 ${p.completedBy.length}명${p.completedBy.length ? `: ${p.completedBy.map(name).join(", ")}` : ""})` })),
+        .map((p) => ({ 과제: "전체", 참가자코드: p.code, 상태: `대기 (완료 ${p.completedBy.length}명${p.completedBy.length ? `: ${p.completedBy.map(name).join(", ")}` : ""})` })),
     ];
-    appendSheet(XLSX, book, perParticipant, "참가자별 신뢰도", [12, 22, 12, 12, 8, 8, 8, 12, 10, 10, 8, 8]);
+    appendSheet(XLSX, book, perParticipant, "참가자별 신뢰도", [20, 12, 22, 12, 12, 8, 8, 8, 12, 10, 10, 8, 8]);
 
     const maxCoders = Math.max(2, ...data.disagreements.map((d) => d.coders.length));
     const disagreements = data.disagreements.map((d) => {

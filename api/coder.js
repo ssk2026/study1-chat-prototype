@@ -11,6 +11,8 @@ import {
   findActiveCoder,
   listLabels,
   myCodings,
+  pooledTotals,
+  taskFilter,
   saveConsensusDecision,
   saveConsensusNote,
   saveLabel,
@@ -93,7 +95,7 @@ async function handle(request) {
       case "compare": {
         const viewer = viewerFrom(request);
         if (viewer.role === "coder") await requireCoder(request);
-        return json(await compareForCode(String(body.code ?? ""), viewer));
+        return json(await compareForCode(String(body.code ?? ""), viewer, taskFilter(body.task)));
       }
       case "consensus": {
         const viewer = viewerFrom(request);
@@ -118,7 +120,9 @@ async function handle(request) {
       case "summary": {
         const viewer = viewerFrom(request);
         if (viewer.role === "coder") await requireCoder(request);
-        return json({ results: await agreementSummary(viewer) });
+        const task = taskFilter(body.task);
+        const results = await agreementSummary(viewer, task);
+        return json({ task, results, totals: pooledTotals(results) });
       }
       default:
         throw new HttpError(400, "지원하지 않는 요청입니다.");

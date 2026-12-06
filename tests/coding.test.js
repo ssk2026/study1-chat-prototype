@@ -363,7 +363,7 @@ test("rounds: 관리자가 차수별 참가자를 정하고(옮기기·빼기), 
     assert.deepEqual(res.body.unassigned, ["90000002"]);
 
     const list = await call(coderPOST, { action: "participants" }, await loginCoder("101"));
-    assert.deepEqual(list.body.participants.map((p) => [p.code, p.round]), [["11111111", null], ["90000001", 1], ["90000002", null]]);
+    assert.deepEqual(list.body.participants.map((p) => [p.code, p.round]), [["90000001", 1]], "차수가 있으면 차수에 넣은 참가자만");
     assert.equal((await call(adminPOST, { action: "codingRounds" })).status, 401, "관리자만");
   },
 ));
@@ -466,4 +466,22 @@ test("coder: 코딩마다 메모와 '경계' 표시를 저장하고, 합의 화�
   const res = await call(coderPOST, { action: "consensus", code: "90000001" }, h2);
   const mine = res.body.items.find((i) => i.messageId === 3).coders.find((c) => c.coderId === "101");
   assert.deepEqual(mine.labels.map((l) => [l.labelId, l.boundary, l.memos]), [["yielding", true, ["Y1인지 애매함"]]]);
+}));
+
+test("rounds: 차수를 정하면 코더에게는 차수에 넣은 참가자만 보이고, 나머지는 열거나 코딩할 수 없다", withBackend(seed(), async () => {
+  const h1 = await loginCoder("101");
+  let list = await call(coderPOST, { action: "participants" }, h1);
+  assert.deepEqual(list.body.participants.map((p) => p.code), ["90000001", "90000002"], "차수가 없으면 전원");
+
+  const admin = await loginAdmin();
+  await call(adminPOST, { action: "setRoundMembers", round: 1, add: ["90000001"] }, admin);
+  list = await call(coderPOST, { action: "participants" }, h1);
+  assert.deepEqual(list.body.participants.map((p) => p.code), ["90000001"]);
+  assert.equal((await call(coderPOST, { action: "conversation", code: "90000001" }, h1)).status, 200);
+  assert.equal((await call(coderPOST, { action: "conversation", code: "90000002" }, h1)).status, 403);
+  assert.equal((await call(coderPOST, { action: "addCoding", code: "90000002", messageId: 9, labelId: "dominant", start: 0, end: 2 }, h1)).status, 403);
+  assert.equal((await call(coderPOST, { action: "addCoding", code: "90000001", messageId: 1, labelId: "dominant", start: 0, end: 2 }, h1)).status, 200);
+
+  const rounds = await call(adminPOST, { action: "codingRounds" }, admin);
+  assert.deepEqual(rounds.body.unassigned, ["90000002"], "관리자는 미배정도 봄");
 }));

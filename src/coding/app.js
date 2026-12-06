@@ -211,7 +211,7 @@
       const top = covering[covering.length - 1];
       const names = covering.map((c) => labelById(c.label_id).name).join(", ");
       const focused = covering.some((c) => c.id === state.focusCoding);
-      html += `<mark data-ids="${covering.map((c) => c.id).join(" ")}" class="${covering.length > 1 ? "multi" : ""}${focused ? " focus" : ""}" style="--label-color:${labelById(top.label_id).color}" title="${esc(names)}">${piece}</mark>`;
+      html += `<mark data-ids="${covering.map((c) => c.id).join(" ")}" class="${covering.length > 1 ? "multi" : ""}${focused ? " focus" : ""}${covering.some((c) => c.boundary) ? " boundary" : ""}" style="--label-color:${labelById(top.label_id).color}" title="${esc(names)}${covering.some((c) => c.boundary) ? " · 경계" : ""}">${piece}</mark>`;
     }
     return html;
   }
@@ -297,18 +297,21 @@
           .map((c) => {
             const l = labelById(c.label_id);
             const busy = locked || c.pending ? "disabled" : "";
-            return `<li class="coding-item${state.focusCoding === c.id ? " focus" : ""}" data-id="${c.id}" style="--label-color:${l.color}">
+            return `<li class="coding-item${state.focusCoding === c.id ? " focus" : ""}${c.boundary ? " boundary" : ""}" data-id="${c.id}" style="--label-color:${l.color}">
               <div class="row"><select data-relabel="${c.id}" ${busy} aria-label="레이블 바꾸기">${labelOptions(c.label_id)}</select><span class="muted small">${SPEAKERS[c.speaker]}${c.pending ? " · 저장 중…" : ""}</span></div>
-              <q>${esc(c.quote)}</q>
+              <q data-show="${c.id}" title="대화에서 위치 보기">${esc(c.quote)}</q>
+              <textarea class="memo" data-memo="${c.id}" rows="1" maxlength="1000" placeholder="메모" aria-label="메모" ${busy}>${esc(c.memo ?? "")}</textarea>
               <div class="actions">
-                <button class="btn small" type="button" data-show="${c.id}" ${c.pending ? "disabled" : ""}>대화에서 보기</button>
-                <button class="btn small" type="button" data-range="${c.id}" ${busy}>범위 다시 지정</button>
+                <button class="btn small boundary-btn${c.boundary ? " on" : ""}" type="button" data-boundary="${c.id}" aria-pressed="${c.boundary ? "true" : "false"}" title="판단이 애매한 경계 사례로 표시" ${busy}>경계</button>
                 <button class="btn small danger" type="button" data-delete="${c.id}" ${busy}>삭제</button>
               </div>
             </li>`;
           })
           .join("")
       : `<li class="muted small">아직 코딩이 없습니다.</li>`;
+    $$("#codingList textarea[data-memo]").forEach((t) => {
+      if (t.scrollHeight) t.style.height = `${t.scrollHeight + 2}px`;
+    });
   }
 
   async function refreshCurrent(focus) {
@@ -330,7 +333,27 @@
     renderParticipants();
   }
 
+  $("#codingList").addEventListener("input", (e) => {
+    const memo = e.target.closest("textarea[data-memo]");
+    if (memo) {
+      memo.style.height = "auto";
+      memo.style.height = `${memo.scrollHeight}px`;
+    }
+  });
   $("#codingList").addEventListener("change", async (e) => {
+    const memo = e.target.closest("textarea[data-memo]");
+    if (memo) {
+      const id = Number(memo.dataset.memo);
+      try {
+        await api("updateCoding", { id, memo: memo.value });
+        const coding = findCoding(id);
+        if (coding) coding.memo = memo.value;
+        toast("메모를 저장했습니다.");
+      } catch (error) {
+        toast(`메모를 저장하지 못했습니다: ${error.message}`);
+      }
+      return;
+    }
     const select = e.target.closest("select[data-relabel]");
     if (!select) return;
     try {
@@ -348,40 +371,41 @@
   });
   $("#codingList").addEventListener("click", async (e) => {
     const show = e.target.closest("[data-show]");
-    const range = e.target.closest("[data-range]");
+    const flag = e.target.closest("[data-boundary]");
     const del = e.target.closest("[data-delete]");
     if (show) {
       state.focusCoding = Number(show.dataset.show);
       renderConversation();
       document.querySelector(`mark[data-ids~="${state.focusCoding}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
     }
-    if (range) {
-      state.rangeEdit = Number(range.dataset.range);
-      state.focusCoding = state.rangeEdit;
-      state.armed = null;
-      renderConversation();
-      renderPalette();
-      document.querySelector(`mark[data-ids~="${state.rangeEdit}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (flag) {
+      const id = Number(flag.dataset.boundary);
+      const coding = findCoding(id);
+      if (!coding) return;
+      const next = !coding.boundary;
+      flag.disabled = true;
+      try {
+        await api("updateCoding", { id, boundary: next });
+        coding.boundary = next;
+        renderConversation();
+        toast(next ? "경계 사례로 표시했습니다." : "경계 표시를 뺐습니다.");
+      } catch (error) {
+        flag.disabled = false;
+        toast(error.message);
+      }
     }
     if (del) {
-      if (del.dataset.confirm !== "1") {
-        del.dataset.confirm = "1";
-        del.textContent = "한 번 더 누르면 삭제";
-        setTimeout(() => {
-          del.dataset.confirm = "";
-          del.textContent = "삭제";
-        }, 3000);
-        return;
-      }
+      const id = Number(del.dataset.delete);
+      const cur = state.current;
+      del.disabled = true;
       try {
-        const id = Number(del.dataset.delete);
-        const cur = state.current;
         await api("deleteCoding", { id });
         cur.codings = cur.codings.filter((c) => c.id !== id);
         if (state.current === cur) renderConversation();
         bumpMyCodings(cur.code, -1);
         toast("삭제했습니다.");
       } catch (error) {
+        del.disabled = false;
         toast(error.message);
       }
     }
@@ -556,17 +580,20 @@
               <td><select data-relabel="${c.id}" ${locked ? "disabled" : ""}>${labelOptions(c.label_id)}</select></td>
               <td class="quote">${esc(c.quote)}</td>
               <td><input data-memo="${c.id}" value="${esc(c.memo)}" placeholder="메모" ${locked ? "disabled" : ""} /></td>
+              <td><label class="small"><input type="checkbox" data-boundary-check="${c.id}"${c.boundary ? " checked" : ""} ${locked ? "disabled" : ""} /> 경계</label></td>
               <td><button class="btn small" type="button" data-open="${esc(c.participant_code)}" data-id="${c.id}">대화에서 보기</button></td>
             </tr>`;
           })
           .join("")
-      : `<tr><td colspan="7" class="muted">조건에 맞는 코딩이 없습니다.</td></tr>`;
+      : `<tr><td colspan="8" class="muted">조건에 맞는 코딩이 없습니다.</td></tr>`;
   }
   ["#reviewCode", "#reviewSpeaker", "#reviewLabel"].forEach((id) => $(id).addEventListener("change", renderReview));
   $("#reviewRows").addEventListener("change", async (e) => {
     const relabel = e.target.closest("select[data-relabel]");
     const memo = e.target.closest("input[data-memo]");
+    const flag = e.target.closest("input[data-boundary-check]");
     try {
+      if (flag) await api("updateCoding", { id: Number(flag.dataset.boundaryCheck), boundary: flag.checked });
       if (relabel) await api("updateCoding", { id: Number(relabel.dataset.relabel), labelId: relabel.value });
       if (memo) await api("updateCoding", { id: Number(memo.dataset.memo), memo: memo.value });
       toast("저장했습니다.");
@@ -671,7 +698,8 @@
     return items
       .map((x) => {
         const l = labelById(x.labelId);
-        return `<span class="tag" style="--label-color:${l.color}"><strong style="display:inline;color:inherit">${esc(l.name)}</strong> · ${x.quotes.map((q) => `“${esc(q)}”`).join(" / ")}</span>`;
+        const extra = `${x.boundary ? ` <span class="pill none">경계</span>` : ""}${x.memos?.length ? `<small class="tag-memo">메모: ${x.memos.map(esc).join(" / ")}</small>` : ""}`;
+        return `<span class="tag" style="--label-color:${l.color}"><strong style="display:inline;color:inherit">${esc(l.name)}${x.quotes.length > 1 ? ` ×${x.quotes.length}` : ""}</strong> · ${x.quotes.map((q) => `“${esc(q)}”`).join(" / ")}${extra}</span>`;
       })
       .join("");
   }
@@ -798,7 +826,7 @@
     return `<table class="grid"><thead><tr><th>범주</th><th>참가자 발화</th><th>AI 발화</th></tr></thead><tbody>${used
       .map((l) => `<tr><td><span class="dot" style="--label-color:${l.color}"></span>${esc(l.name)}</td><td class="num">${data.finalScores.participant[l.id] ?? 0}</td><td class="num">${data.finalScores.ai[l.id] ?? 0}</td></tr>`)
       .join("")}</tbody></table>
-      <p class="muted small">메시지마다 범주를 0/1로 세어 더한 값입니다. 아직 합의하지 않은 메시지(${data.progress.pending}개)는 빠져 있습니다.</p>`;
+      <p class="muted small">메시지마다 범주별 개수(문장 수)를 더한 값입니다. 아직 합의하지 않은 메시지(${data.progress.pending}개)는 빠져 있습니다.</p>`;
   }
 
   function decisionLabels(item) {
@@ -808,8 +836,8 @@
   }
   function consensusCard(item) {
     const ro = isReadOnly();
-    const status = item.status === "decided" ? `<span class="pill done">합의 완료</span>` : `<span class="pill active">미합의</span>`;
-    const where = [TASK_NAMES[item.taskCode] ?? "", item.role === "user" ? "참가자 발화" : item.opening ? "AI 첫 메시지" : "AI 발화"].filter(Boolean).join(" · ");
+    const status = `${item.countOnly ? `<span class="pill none">개수 차이</span> ` : ""}${item.status === "decided" ? `<span class="pill done">합의 완료</span>` : `<span class="pill active">미합의</span>`}`;
+    const where = [TASK_NAMES[item.taskCode] ?? "", item.turn != null ? `${item.turn}턴` : "", item.role === "user" ? "참가자 발화" : item.opening ? "AI 첫 메시지" : "AI 발화"].filter(Boolean).join(" · ");
     const coders = item.coders
       .map((c) => {
         const mine = isMe(c.coderId);
@@ -821,11 +849,11 @@
         return `<div class="col${mine ? " me" : ""}"><strong>${esc(coderName(c.coderId, c.name))}${mine ? " (나)" : ""}</strong>${tagList(c.labels)}<div class="note"><span>근거</span>${note}</div></div>`;
       })
       .join("");
-    const chosen = new Set(item.decision?.labels ?? []);
+    const chosen = item.decision?.counts ?? {};
     const checks = decisionLabels(item)
       .map(
         (l) =>
-          `<label class="check" style="--label-color:${l.color}"><input type="checkbox" value="${esc(l.id)}"${chosen.has(l.id) ? " checked" : ""}${ro ? " disabled" : ""} /><span class="dot"></span>${esc(l.name)}</label>`,
+          `<label class="check${chosen[l.id] ? " on" : ""}" style="--label-color:${l.color}"><span class="dot"></span>${esc(l.name)}<input type="number" min="0" max="50" step="1" inputmode="numeric" data-count="${esc(l.id)}" value="${chosen[l.id] ?? 0}" aria-label="${esc(l.name)} 개수"${ro ? " disabled" : ""} /></label>`,
       )
       .join("");
     const decided = item.decision
@@ -841,7 +869,7 @@
       <div class="decision">
         <strong>최종 결정</strong>
         <div class="checks">${checks}</div>
-        <p class="muted small">아무 범주도 고르지 않고 저장하면 '해당 없음'으로 결정됩니다.</p>
+        <p class="muted small">이 메시지에서 범주마다 몇 문장(개)인지 적으세요. 모두 0이면 '해당 없음'으로 결정됩니다.</p>
         <label class="field"><span>최종 근거</span><textarea data-final maxlength="2000" placeholder="논의한 내용과 최종 판단 근거"${ro ? " disabled" : ""}>${esc(item.decision?.rationale ?? "")}</textarea></label>
         <div class="foot">${decided}${buttons}</div>
       </div>
@@ -878,6 +906,10 @@
     } else card?.remove();
   }
 
+  $("#consensusDetail").addEventListener("input", (e) => {
+    const input = e.target.closest("input[data-count]");
+    if (input) input.closest(".check").classList.toggle("on", Number(input.value) > 0);
+  });
   $("#consensusDetail").addEventListener("change", async (e) => {
     if (e.target.id === "consensusOnlyPending") {
       state.consensusOnlyPending = e.target.checked;
@@ -905,7 +937,17 @@
     const messageId = Number(card.dataset.msg);
     const code = state.consensus.code;
     if (decide) {
-      const labels = $$(".checks input:checked", card).map((x) => x.value);
+      const counts = {};
+      for (const input of $$(".checks input[data-count]", card)) {
+        const n = Number(input.value || 0);
+        if (!Number.isInteger(n) || n < 0 || n > 50) {
+          toast("개수는 0~50 사이 정수로 적어 주세요.");
+          input.focus();
+          return;
+        }
+        if (n) counts[input.dataset.count] = n;
+      }
+      const labels = Object.keys(counts);
       const rationale = card.querySelector("textarea[data-final]").value.trim();
       if (!rationale) {
         toast("최종 근거를 적어 주세요.");
@@ -914,9 +956,9 @@
       }
       button.disabled = true;
       try {
-        const data = await api("saveConsensusDecision", { code, messageId, labels, rationale });
+        const data = await api("saveConsensusDecision", { code, messageId, counts, rationale });
         refreshConsensus(data, messageId);
-        toast(labels.length ? `최종 결정: ${labels.map((id) => labelById(id).name).join(", ")}` : "최종 결정: 해당 없음");
+        toast(labels.length ? `최종 결정: ${labels.map((id) => `${labelById(id).name}×${counts[id]}`).join(", ")}` : "최종 결정: 해당 없음");
       } catch (error) {
         button.disabled = false;
         toast(error.message);

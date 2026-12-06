@@ -1598,27 +1598,58 @@ a.btn.primary {
   }
   const CODING_STATUS = { agreed: "일치", decided: "합의", pending: "미합의" };
   const coderLabel = (id, name) => name || `코더 ${id}`;
-  // 최종 코딩: 메시지별 최종 범주 0/1 (일치하면 그 값, 불일치면 합의 결과, 미합의는 빈칸)
+  // 최종 코딩: 메시지별 범주 개수 (일치하면 그 값, 불일치면 합의 결과, 미합의는 빈칸)
+  // 문장 단위로 코딩하므로 한 메시지에 같은 범주가 여러 개일 수 있습니다.
+  function finalLabelList(finals, allLabels) {
+    const used = new Set(finals.flatMap((r) => Object.keys(r.finalCounts || {})));
+    return (allLabels || []).filter((l) => l.active || used.has(l.id));
+  }
+  const countText = (counts, labelName) => {
+    const entries = Object.entries(counts || {});
+    return entries.length ? entries.map(([id, n]) => `${labelName(id)}×${n}`).join(", ") : "해당 없음";
+  };
   function finalCodingRows(finals, allLabels) {
-    const used = new Set(finals.flatMap((r) => r.finalLabels || []));
-    const labels = (allLabels || []).filter((l) => l.active || used.has(l.id));
+    const labels = finalLabelList(finals, allLabels);
     const rows = finals.map((r) => {
       const row = {
         참가자코드: r.code,
         과제: TASK_NAMES[r.taskCode] ?? r.taskCode,
+        턴: r.turn ?? "",
         화자: r.role === "user" ? "참가자" : "AI",
         메시지ID: r.messageId,
         첫메시지: r.opening ? "예" : "",
         상태: CODING_STATUS[r.status] ?? r.status,
       };
-      for (const l of labels) row[l.name] = r.finalLabels ? (r.finalLabels.includes(l.id) ? 1 : 0) : "";
+      for (const l of labels) row[l.name] = r.finalCounts ? (r.finalCounts[l.id] ?? 0) : "";
       row.최종근거 = r.decision?.rationale ?? "";
       row.결정한코더 = r.decision ? coderLabel(r.decision.decidedBy, r.decision.decidedByName) : "";
       row.결정시각 = r.decision ? kst(r.decision.decidedAt) : "";
       row.메시지 = r.content;
       return row;
     });
-    return { rows, widths: [12, 18, 8, 10, 8, 8, ...labels.map(() => 10), 40, 12, 18, 80] };
+    return { rows, widths: [12, 18, 6, 8, 10, 8, 8, ...labels.map(() => 10), 40, 12, 18, 80] };
+  }
+  // 턴별 코딩: 한 행 = 참가자 × 과제 × 턴. 참가자 발화와 그에 대한 AI 응답의 범주별 개수 (턴 0은 AI 첫 메시지)
+  function turnRows(finals, allLabels) {
+    const labels = finalLabelList(finals, allLabels);
+    const turns = new Map();
+    for (const r of finals) {
+      const key = `${r.code}|${r.taskCode}|${r.turn}`;
+      const t = turns.get(key) ?? { code: r.code, taskCode: r.taskCode, turn: r.turn, user: null, ai: null };
+      t[r.role === "user" ? "user" : "ai"] = r;
+      turns.set(key, t);
+    }
+    const cell = (r, id) => (!r ? "" : r.finalCounts ? (r.finalCounts[id] ?? 0) : "");
+    const rows = [...turns.values()].map((t) => {
+      const pending = [t.user, t.ai].some((r) => r && !r.finalCounts);
+      const row = { 참가자코드: t.code, 과제: TASK_NAMES[t.taskCode] ?? t.taskCode, 턴: t.turn ?? "", 상태: pending ? "미합의 포함" : "확정" };
+      for (const l of labels) row[`참가자·${l.name}`] = cell(t.user, l.id);
+      for (const l of labels) row[`AI·${l.name}`] = cell(t.ai, l.id);
+      row.참가자발화 = t.user?.content ?? "";
+      row.AI발화 = t.ai?.content ?? "";
+      return row;
+    });
+    return { rows, widths: [12, 18, 6, 10, ...labels.flatMap(() => [12, 12]), 60, 60] };
   }
 
   // 차수 결과: 신뢰도(차수 전체·범주별·참가자별), 불일치 항목, 최종 코딩, 최종 점수
@@ -1640,7 +1671,8 @@ a.btn.primary {
       { 항목: "미합의", 값: sum("pending") },
       { 항목: "만든 시각", 값: kst(data.generatedAt) },
       { 항목: "", 값: "" },
-      { 항목: "계산 방법", 값: "메시지 × 범주 칸마다 '이 메시지에 이 범주를 붙였는가'를 비교합니다. 차수 전체 값은 두 코더가 모두 완료한 참가자의 칸을 모두 합쳐 계산합니다. 합의 전 각자의 코딩 기준입니다." },
+      { 항목: "신뢰도 계산", 값: "메시지 × 범주 칸마다 '이 메시지에 이 범주가 있는가'를 비교합니다(개수는 보지 않음). 차수 전체 값은 두 코더가 모두 완료한 참가자의 칸을 모두 합쳐 계산합니다. 합의 전 각자의 코딩 기준입니다." },
+      { 항목: "최종 값", 값: "메시지별 범주 개수(문장 수)입니다. 두 코더의 범주별 개수가 같으면 그 값, 다르면(개수만 달라도) 합의한 값이며, 미합의는 빈칸입니다. '턴별 코딩'은 참가자 발화와 그에 대한 AI 응답을 한 행으로 묶었습니다(턴 0 = AI 첫 메시지)." },
     ];
     appendSheet(XLSX, book, summary, "요약", [18, 100]);
 
@@ -1705,6 +1737,7 @@ a.btn.primary {
       const row = {
         참가자코드: d.code,
         과제: TASK_NAMES[d.taskCode] ?? d.taskCode,
+        턴: d.turn ?? "",
         화자: d.role === "user" ? "참가자" : "AI",
         메시지ID: d.messageId,
         메시지: d.content,
@@ -1713,23 +1746,28 @@ a.btn.primary {
         const c = d.coders[i];
         const n = String.fromCharCode(65 + i);
         row[`코더${n}`] = c ? name(c.coderId) : "";
-        row[`코더${n} 범주`] = c ? c.labels.map((l) => labelName(l.labelId)).join(", ") || "해당 없음" : "";
+        row[`코더${n} 범주`] = c ? countText(c.counts, labelName) : "";
         row[`코더${n} 드래그 문장`] = c ? c.labels.map((l) => `[${labelName(l.labelId)}] ${l.quotes.join(" / ")}`).join("\n") : "";
         row[`코더${n} 근거`] = c?.rationale ?? "";
+        row[`코더${n} 메모`] = c ? c.labels.flatMap((l) => (l.memos ?? []).map((m) => `[${labelName(l.labelId)}] ${m}`)).join("\n") : "";
+        row[`코더${n} 경계`] = c ? c.labels.filter((l) => l.boundary).map((l) => labelName(l.labelId)).join(", ") : "";
       }
-      row.상태 = CODING_STATUS[d.status] ?? d.status;
-      row.최종범주 = d.decision ? d.decision.labels.map(labelName).join(", ") || "해당 없음" : "";
+      row.상태 = `${CODING_STATUS[d.status] ?? d.status}${d.countOnly ? " (개수 차이)" : ""}`;
+      row.최종범주 = d.decision ? countText(d.decision.counts, labelName) : "";
       row.최종근거 = d.decision?.rationale ?? "";
       row.결정한코더 = d.decision ? coderLabel(d.decision.decidedBy, d.decision.decidedByName) : "";
       row.결정시각 = d.decision ? kst(d.decision.decidedAt) : "";
       return row;
     });
-    appendSheet(XLSX, book, disagreements, "불일치 항목", [12, 18, 8, 10, 60, ...Array.from({ length: maxCoders }, () => [10, 16, 40, 40]).flat(), 8, 18, 40, 12, 18], "불일치 메시지가 없습니다.");
+    appendSheet(XLSX, book, disagreements, "불일치 항목", [12, 18, 6, 8, 10, 60, ...Array.from({ length: maxCoders }, () => [10, 16, 40, 40, 30, 12]).flat(), 8, 18, 40, 12, 18], "불일치 메시지가 없습니다.");
 
     const finals = finalCodingRows(data.finalCodings, data.labels);
     appendSheet(XLSX, book, finals.rows, "최종 코딩", finals.widths, "두 코더가 모두 완료한 참가자가 없습니다.");
+    const turns = turnRows(data.finalCodings, data.labels);
+    appendSheet(XLSX, book, turns.rows, "턴별 코딩", turns.widths, "두 코더가 모두 완료한 참가자가 없습니다.");
 
     const scoreLabels = data.labels.filter((l) => l.active || ready.some((p) => p.finalScores.participant[l.id] || p.finalScores.ai[l.id]));
+    // 최종 점수: 참가자별 범주 개수 합 (미합의 메시지는 빠짐)
     const scores = ready.map((p) => {
       const row = { 참가자코드: p.code, 메시지수: p.messages, 미합의: p.pending };
       for (const l of scoreLabels) row[`참가자·${l.name}`] = p.finalScores.participant[l.id] ?? 0;
@@ -1880,13 +1918,16 @@ a.btn.primary {
         시작위치: c.start_offset,
         끝위치: c.end_offset,
         메모: c.memo ?? "",
+        경계: c.boundary ? 1 : 0,
         기록시각: kst(c.created_at),
       }));
       const codingSheet = XLSX.utils.json_to_sheet(codingRows.length ? codingRows : [{ 안내: "해당 기록이 없습니다." }]);
-      codingSheet["!cols"] = [12, 12, 8, 18, 8, 16, 12, 60, 10, 8, 8, 30, 20].map((wch) => ({ wch }));
+      codingSheet["!cols"] = [12, 12, 8, 18, 8, 16, 12, 60, 10, 8, 8, 30, 6, 20].map((wch) => ({ wch }));
       XLSX.utils.book_append_sheet(book, codingSheet, "코딩");
       const finals = finalCodingRows(data.finalCodings || [], data.labels);
       appendSheet(XLSX, book, finals.rows, "최종 코딩", finals.widths, "두 코더가 모두 코딩 완료한 참가자가 없습니다.");
+      const turns = turnRows(data.finalCodings || [], data.labels);
+      appendSheet(XLSX, book, turns.rows, "턴별 코딩", turns.widths, "두 코더가 모두 코딩 완료한 참가자가 없습니다.");
       downloadBook(XLSX, book, `study1_participants_${codes.length}_${stamp}.xlsx`);
       toast(`${data.records.length}명의 기록을 내려받았습니다.`);
     } catch (error) {

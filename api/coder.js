@@ -2,13 +2,17 @@ import { issueToken, readToken } from "../lib/admin-auth.js";
 import {
   addCoding,
   agreementSummary,
+  clearConsensusDecision,
   codingParticipants,
   compareForCode,
+  consensusForCode,
   conversationForCoder,
   deleteCoding,
   findActiveCoder,
   listLabels,
   myCodings,
+  saveConsensusDecision,
+  saveConsensusNote,
   saveLabel,
   setComplete,
   updateCoding,
@@ -90,6 +94,26 @@ async function handle(request) {
         const viewer = viewerFrom(request);
         if (viewer.role === "coder") await requireCoder(request);
         return json(await compareForCode(String(body.code ?? ""), viewer));
+      }
+      case "consensus": {
+        const viewer = viewerFrom(request);
+        if (viewer.role === "coder") await requireCoder(request);
+        return json(await consensusForCode(String(body.code ?? ""), viewer));
+      }
+      case "saveConsensusNote": {
+        const { coderId } = await requireCoder(request);
+        await saveConsensusNote(coderId, String(body.code ?? ""), body.messageId, body.rationale);
+        return json({ saved: true });
+      }
+      case "saveConsensusDecision": {
+        const { coderId } = await requireCoder(request);
+        await saveConsensusDecision(coderId, String(body.code ?? ""), body.messageId, { labels: body.labels, rationale: body.rationale });
+        return json({ saved: true, ...(await consensusForCode(String(body.code ?? ""), { role: "coder", coderId })) });
+      }
+      case "clearConsensusDecision": {
+        const { coderId } = await requireCoder(request);
+        await clearConsensusDecision(coderId, String(body.code ?? ""), body.messageId);
+        return json({ saved: true, ...(await consensusForCode(String(body.code ?? ""), { role: "coder", coderId })) });
       }
       case "summary": {
         const viewer = viewerFrom(request);

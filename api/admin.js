@@ -2,7 +2,7 @@ import { login, requireAdmin } from "../lib/admin-auth.js";
 import { createCodes, listErrors, listParticipants, participantRecords, setPlan, setSurvey } from "../lib/admin-data.js";
 import { errorResponse, HttpError, json, readJson } from "../lib/http.js";
 import { isPlan } from "../lib/plan.js";
-import { codingsForCodes, listCoders, listLabels, saveCoder } from "../lib/coding.js";
+import { codingsForCodes, finalCodingsForCodes, listCoders, listLabels, saveCoder } from "../lib/coding.js";
 
 const MAX_EXPORT = 500;
 
@@ -31,8 +31,8 @@ export async function POST(request) {
       case "export": {
         const codes = codeList(body.codes);
         if (codes.length > MAX_EXPORT) throw new HttpError(400, `한 번에 ${MAX_EXPORT}명까지 내려받을 수 있습니다.`);
-        const [records, codings, labels] = await Promise.all([participantRecords(codes), codingsForCodes(codes), listLabels()]);
-        return json({ records, codings, labels, exportedAt: new Date().toISOString() });
+        const [records, codings, labels, finalCodings, coders] = await Promise.all([participantRecords(codes), codingsForCodes(codes), listLabels(), finalCodingsForCodes(codes), listCoders()]);
+        return json({ records, codings, labels, coders, finalCodings: finalCodings.rows, exportedAt: new Date().toISOString() });
       }
       case "setPlan": {
         if (!isPlan(body.plan)) throw new HttpError(400, "과제 배정 값이 올바르지 않습니다.");

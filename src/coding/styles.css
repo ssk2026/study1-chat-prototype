@@ -711,6 +711,150 @@ body.armed .msg-text *::selection {
   overflow-wrap: anywhere;
 }
 
+.detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.detail-head .filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+
+/* 불일치 합의 */
+.cons-list {
+  display: grid;
+  gap: 12px;
+}
+.cons-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--warn);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.cons-card.decided {
+  border-left-color: var(--brand);
+}
+.cons-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cons-card .text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--soft);
+}
+.cons-card .cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
+.cons-card .col {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+}
+.cons-card .col.me {
+  border-style: solid;
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+.cons-card .col > strong {
+  font-size: 13px;
+}
+.cons-card .tag {
+  display: block;
+  padding-left: 8px;
+  border-left: 3px solid var(--label-color);
+  overflow-wrap: anywhere;
+}
+.cons-card .note {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+}
+.cons-card .note > span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+.cons-card .note-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cons-card textarea {
+  width: 100%;
+  min-height: 64px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  resize: vertical;
+  background: #fff;
+}
+.cons-card textarea:disabled {
+  color: var(--ink);
+  background: var(--soft);
+}
+.decision {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--soft);
+}
+.decision p {
+  margin: 0;
+}
+.decision .checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.decision .check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 14px;
+  cursor: pointer;
+}
+.decision .check:has(input:checked) {
+  border-color: var(--label-color);
+  box-shadow: inset 0 0 0 1px var(--label-color);
+}
+.decision .check .dot {
+  background: var(--label-color);
+}
+.decision .foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.decision .foot > span {
+  margin-right: auto;
+}
+
 .toast {
   position: fixed;
   left: 50%;

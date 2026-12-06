@@ -31,6 +31,7 @@
         <a href="#review" data-view="review">내 코딩 검토</a>
         <a href="#codebook" data-view="codebook">코딩 기준표</a>
         <a href="#compare" data-view="compare">일치율 비교</a>
+        <a href="#consensus" data-view="consensus">불일치 합의</a>
       </nav>
       <button class="btn ghost" id="logoutBtn" type="button">나가기</button>
     </header>
@@ -111,6 +112,16 @@
       <div class="table-wrap"><table class="grid"><thead><tr><th>참가자</th><th>코더</th><th>일치율</th><th>kappa</th><th>코딩한 칸 일치율</th><th>일치 메시지</th><th>불일치 메시지</th><th></th></tr></thead><tbody id="summaryRows"></tbody></table></div>
       <p class="muted small" id="waitingNote"></p>
       <section id="compareDetail"></section>
+    </main>
+
+    <!-- 불일치 합의 -->
+    <main class="view page" id="view-consensus" hidden>
+      <div class="page-head">
+        <h1>불일치 합의</h1>
+        <p class="muted">두 코더가 모두 '코딩 완료'한 참가자에서 레이블 구성이 다른 메시지를 모아 봅니다. 각자 자기 근거를 적고, 논의한 뒤 둘 중 한 사람이 최종 범주와 최종 근거를 저장하세요. 최종 결정은 최종 점수와 관리자 엑셀의 '최종 코딩' 시트에 반영됩니다. 일치율·kappa는 합의 전 코딩 기준이라 바뀌지 않습니다.</p>
+      </div>
+      <div class="table-wrap"><table class="grid"><thead><tr><th>참가자</th><th>코더</th><th>불일치 메시지</th><th>합의 완료</th><th>남음</th><th></th></tr></thead><tbody id="consensusRows"></tbody></table></div>
+      <section id="consensusDetail"></section>
     </main>
   </div>
   <div class="toast" id="toast" role="status"></div>

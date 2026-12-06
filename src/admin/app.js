@@ -680,9 +680,11 @@
       const stamp = kst(data.exportedAt).replace(/[-: ]/g, "").slice(0, 12);
       const book = buildWorkbook(XLSX, data.records);
       const labelNames = new Map((data.labels || []).map((l) => [l.id, l.name]));
+      const coderNames = new Map((data.coders || []).map((c) => [String(c.id), c.name]));
       const codingRows = (data.codings || []).map((c) => ({
         참가자코드: c.participant_code,
-        코더: c.coder_id,
+        코더: coderNames.get(String(c.coder_id)) || c.coder_id,
+        코더번호: c.coder_id,
         과제: TASK_NAMES[c.task_code] ?? c.task_code,
         화자: c.speaker === "participant" ? "참가자" : "AI",
         범주: labelNames.get(c.label_id) ?? c.label_id,
@@ -695,8 +697,32 @@
         기록시각: kst(c.created_at),
       }));
       const codingSheet = XLSX.utils.json_to_sheet(codingRows.length ? codingRows : [{ 안내: "해당 기록이 없습니다." }]);
-      codingSheet["!cols"] = [12, 8, 18, 8, 16, 12, 60, 10, 8, 8, 30, 20].map((wch) => ({ wch }));
+      codingSheet["!cols"] = [12, 12, 8, 18, 8, 16, 12, 60, 10, 8, 8, 30, 20].map((wch) => ({ wch }));
       XLSX.utils.book_append_sheet(book, codingSheet, "코딩");
+      // 최종 코딩: 두 코더가 모두 완료한 참가자의 메시지별 최종 범주 (일치하면 그 값, 불일치면 합의 결과, 미합의는 빈칸).
+      const finals = data.finalCodings || [];
+      const usedFinal = new Set(finals.flatMap((r) => r.finalLabels || []));
+      const finalLabels = (data.labels || []).filter((l) => l.active || usedFinal.has(l.id));
+      const STATUS = { agreed: "일치", decided: "합의", pending: "미합의" };
+      const finalRows = finals.map((r) => {
+        const row = {
+          참가자코드: r.code,
+          과제: TASK_NAMES[r.taskCode] ?? r.taskCode,
+          화자: r.role === "user" ? "참가자" : "AI",
+          메시지ID: r.messageId,
+          첫메시지: r.opening ? "예" : "",
+          상태: STATUS[r.status] ?? r.status,
+        };
+        for (const l of finalLabels) row[l.name] = r.finalLabels ? (r.finalLabels.includes(l.id) ? 1 : 0) : "";
+        row.최종근거 = r.decision?.rationale ?? "";
+        row.결정한코더 = r.decision ? r.decision.decidedByName || `코더 ${r.decision.decidedBy}` : "";
+        row.결정시각 = r.decision ? kst(r.decision.decidedAt) : "";
+        row.메시지 = r.content;
+        return row;
+      });
+      const finalSheet = XLSX.utils.json_to_sheet(finalRows.length ? finalRows : [{ 안내: "두 코더가 모두 코딩 완료한 참가자가 없습니다." }]);
+      finalSheet["!cols"] = [12, 18, 8, 10, 8, 8, ...finalLabels.map(() => 10), 40, 12, 18, 80].map((wch) => ({ wch }));
+      XLSX.utils.book_append_sheet(book, finalSheet, "최종 코딩");
       const bytes = XLSX.write(book, { type: "array", bookType: "xlsx", compression: true });
       const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
       const link = document.createElement("a");

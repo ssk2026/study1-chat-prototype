@@ -679,12 +679,14 @@
       const [XLSX, data] = await Promise.all([loadXLSX(), api("export", { codes })]);
       const stamp = kst(data.exportedAt).replace(/[-: ]/g, "").slice(0, 12);
       const book = buildWorkbook(XLSX, data.records);
+      const labelNames = new Map((data.labels || []).map((l) => [l.id, l.name]));
       const codingRows = (data.codings || []).map((c) => ({
         참가자코드: c.participant_code,
         코더: c.coder_id,
         과제: TASK_NAMES[c.task_code] ?? c.task_code,
         화자: c.speaker === "participant" ? "참가자" : "AI",
-        레이블: c.label_id,
+        범주: labelNames.get(c.label_id) ?? c.label_id,
+        레이블ID: c.label_id,
         근거: c.quote,
         메시지ID: c.message_id,
         시작위치: c.start_offset,
@@ -693,7 +695,7 @@
         기록시각: kst(c.created_at),
       }));
       const codingSheet = XLSX.utils.json_to_sheet(codingRows.length ? codingRows : [{ 안내: "해당 기록이 없습니다." }]);
-      codingSheet["!cols"] = [12, 8, 18, 8, 12, 60, 10, 8, 8, 30, 20].map((wch) => ({ wch }));
+      codingSheet["!cols"] = [12, 8, 18, 8, 16, 12, 60, 10, 8, 8, 30, 20].map((wch) => ({ wch }));
       XLSX.utils.book_append_sheet(book, codingSheet, "코딩");
       const bytes = XLSX.write(book, { type: "array", bookType: "xlsx", compression: true });
       const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });

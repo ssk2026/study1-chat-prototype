@@ -181,3 +181,19 @@ test("codebook: 코더가 레이블 정의를 고치고 새 레이블을 추가�
   assert.equal(added.status, 200);
   assert.equal(added.body.labels.length, 5);
 }));
+
+test("코딩 기준표: 매뉴얼 대분류 6개(C·D·H·I·Y·T)를 단축키 1~6으로 두고 기존 레이블 id는 유지한다", async () => {
+  const { readFileSync } = await import("node:fs");
+  const sql = readFileSync(new URL("../supabase/migrations/202612060001_coding_manual_categories.sql", import.meta.url), "utf8");
+  const rows = [...sql.matchAll(/^\s+\('([a-z_]+)', (\d), '([^']+)',/gm)].map(([, id, hotkey, name]) => ({ id, hotkey: Number(hotkey), name }));
+  assert.deepEqual(rows.map((r) => [r.hotkey, r.id, r.name]), [
+    [1, "friendly", "친화 (C)"],
+    [2, "disconnect", "단절 (D)"],
+    [3, "hostile", "적대 (H)"],
+    [4, "dominant", "지배 (I)"],
+    [5, "yielding", "순종 (Y)"],
+    [6, "instrumental", "도구적 요청 (T)"],
+  ]);
+  for (const id of ["dominant", "yielding", "hostile", "friendly"]) assert.ok(rows.some((r) => r.id === id), `기존 id ${id} 유지`);
+  assert.match(sql, /update public\.coding_labels set hotkey = null/, "단축키 충돌을 피하려고 먼저 비운다");
+});

@@ -197,3 +197,47 @@ test("코딩 기준표: 매뉴얼 대분류 6개(C·D·H·I·Y·T)를 단축키 
   for (const id of ["dominant", "yielding", "hostile", "friendly"]) assert.ok(rows.some((r) => r.id === id), `기존 id ${id} 유지`);
   assert.match(sql, /update public\.coding_labels set hotkey = null/, "단축키 충돌을 피하려고 먼저 비운다");
 });
+
+test("coder: AI의 첫 메시지(화면 고정 문구)도 과제마다 맨 앞에 나오고 코딩할 수 있다", withBackend(
+  seed({
+    task1_rankings: [{
+      session_id: S1,
+      initial_ranking: ["손전등", "나침반", "소형 거울", "낙하산", "권총", "두꺼운 외투", "접이식 칼", "응급처치함", "우비", "선글라스"],
+      ai_ranking: ["소형 거울", "낙하산", "나침반", "두꺼운 외투", "손전등", "응급처치함", "접이식 칼", "우비", "선글라스", "권총"],
+    }],
+    task2_opinions: [{ session_id: S2, initial_choice: "agree" }],
+  }),
+  async (backend) => {
+    const { task1GreetingText } = await import("../lib/task1.js");
+    const { task2OpeningText } = await import("../lib/task2.js");
+    const h = await loginCoder("101");
+    const conv = await call(coderPOST, { action: "conversation", code: "90000001" }, h);
+    assert.deepEqual(conv.body.messages.map((m) => m.id), [-1, 1, 2, 3, 4, -2, 6, 7], "과제마다 첫 메시지가 맨 앞");
+    const [t1, , , , , t2] = conv.body.messages;
+    assert.equal(t1.role, "assistant");
+    assert.equal(t1.opening, true);
+    assert.equal(t1.content, task1GreetingText(backend.db.task1_rankings[0].initial_ranking, backend.db.task1_rankings[0].ai_ranking));
+    assert.equal(t2.task_code, "TASK_2_CONFLICT");
+    assert.equal(t2.content, task2OpeningText("agree").join("\n"));
+
+    const coded = await code(h, -1, "friendly", 0, 6);
+    assert.equal(coded.status, 200, JSON.stringify(coded.body));
+    assert.equal(coded.body.coding.speaker, "ai");
+    assert.equal(coded.body.coding.quote, "안녕하세요!");
+    assert.equal(coded.body.coding.session_id, S1);
+    assert.equal((await code(h, -2, "dominant", 0, 5)).body.coding.task_code, "TASK_2_CONFLICT");
+  },
+));
+
+test("coder: 대화가 시작되지 않은 과제에는 첫 메시지를 넣지 않는다", withBackend(
+  (() => {
+    const data = seed({ task2_opinions: [{ session_id: S2, initial_choice: "agree" }] });
+    data.messages = data.messages.filter((m) => m.session_id !== S2); // 과제 2는 초기 의견만 내고 대화 전
+    return data;
+  })(),
+  async () => {
+    const h = await loginCoder("101");
+    const conv = await call(coderPOST, { action: "conversation", code: "90000001" }, h);
+    assert.ok(!conv.body.messages.some((m) => m.task_code === "TASK_2_CONFLICT"), "대화 전인 과제 2는 첫 메시지도 없음");
+  },
+));

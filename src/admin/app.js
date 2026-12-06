@@ -124,7 +124,10 @@
   $("#refreshBtn").addEventListener("click", () => {
     load();
     loadErrors();
-    if (location.hash === "#coding") loadCoders();
+    if (location.hash === "#coding") {
+      loadCoders();
+      loadRounds();
+    }
   });
 
   // 참가자 구분: 같은 숫자 8개 코드(예: 11111111)는 관리자 테스트 (서버의 isTestCode와 같은 규칙)
@@ -371,6 +374,111 @@
     }
   });
 
+  /* ---------- 코딩 차수 ---------- */
+  const rounds = { data: null };
+  const roundName = (n) => `${n}차`;
+  function renderRounds() {
+    const data = rounds.data;
+    if (!data) return;
+    const existing = data.rounds.map((r) => r.round);
+    const next = Math.max(0, ...existing) + 1;
+    const keep = Number($("#roundSelect").value) || existing[0] || 1;
+    const options = [...existing, ...(existing.includes(next) ? [] : [next])];
+    $("#roundSelect").innerHTML = options
+      .map((n) => `<option value="${n}"${n === keep ? " selected" : ""}>${roundName(n)}${existing.includes(n) ? "" : " (새 차수)"}</option>`)
+      .join("");
+    const nameOf = (id) => data.coders?.[id] || `코더 ${id}`;
+    $("#roundUnassigned").innerHTML = data.unassigned.length
+      ? `<span class="muted small">차수가 없는 실제 참가자 ${data.unassigned.length}명 · 누르면 위에서 고른 차수에 넣습니다.</span><div class="chips">${data.unassigned
+          .map((code) => `<button class="chip add" type="button" data-round-add="${esc(code)}">+ ${esc(code)}</button>`)
+          .join("")}</div>`
+      : `<span class="muted small">대화가 있는 실제 참가자는 모두 차수가 정해졌습니다.</span>`;
+    $("#roundCards").innerHTML = data.rounds.length
+      ? data.rounds
+          .map((r) => {
+            const done = r.codes.filter((c) => c.completedBy.length >= 2).length;
+            return `<article class="round-card">
+              <header><h3>${roundName(r.round)}</h3><span class="muted">${r.codes.length}명</span><span class="pill ${done && done === r.codes.length ? "done" : "active"}">두 코더 완료 ${done}/${r.codes.length}</span>
+                <button class="btn small primary" type="button" data-round-report="${r.round}">${roundName(r.round)} 결과 엑셀 받기</button></header>
+              <div class="chips">${r.codes
+                .map(
+                  (c) =>
+                    `<span class="chip" title="${c.completedBy.length ? `완료: ${esc(c.completedBy.map(nameOf).join(", "))}` : "아직 완료한 코더 없음"}">${esc(c.code)} <span class="muted small">완료 ${c.completedBy.length}</span><button class="x" type="button" data-round-remove="${esc(c.code)}" data-round="${r.round}" aria-label="${esc(c.code)} 빼기">×</button></span>`,
+                )
+                .join("")}</div>
+            </article>`;
+          })
+          .join("")
+      : `<p class="muted small">아직 차수가 없습니다. 위에서 '1차'를 고르고 인원을 정해 추가하세요.</p>`;
+  }
+  async function loadRounds() {
+    try {
+      rounds.data = await api("codingRounds");
+      renderRounds();
+    } catch (error) {
+      toast(`코딩 차수를 불러오지 못했습니다: ${error.message}`);
+    }
+  }
+  async function changeRound(round, change, message) {
+    try {
+      rounds.data = await api("setRoundMembers", { round, ...change });
+      renderRounds();
+      toast(message);
+    } catch (error) {
+      toast(`차수를 바꾸지 못했습니다: ${error.message}`);
+    }
+  }
+  $("#roundRandom").addEventListener("click", () => {
+    const round = Number($("#roundSelect").value);
+    const count = Math.max(1, Number($("#roundCount").value) || 0);
+    const pool = [...(rounds.data?.unassigned ?? [])];
+    if (!pool.length) return toast("차수가 없는 참가자가 없습니다.");
+    for (let i = pool.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const picked = pool.slice(0, count).sort();
+    changeRound(round, { add: picked }, `${roundName(round)}에 ${picked.length}명을 무작위로 넣었습니다: ${picked.join(", ")}`);
+  });
+  $("#roundForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const round = Number($("#roundSelect").value);
+    const codes = $("#roundCodes").value.split(/[^\d]+/).filter(Boolean);
+    if (!codes.length) return toast("넣을 참가자 코드를 입력하세요.");
+    const elsewhere = codes.filter((code) => rounds.data?.rounds.some((r) => r.round !== round && r.codes.some((c) => c.code === code)));
+    if (elsewhere.length && !confirm(`${elsewhere.join(", ")}은(는) 다른 차수에 있습니다. ${roundName(round)}로 옮길까요?`)) return;
+    changeRound(round, { add: codes }, `${roundName(round)}에 ${codes.length}명을 넣었습니다.`).then(() => ($("#roundCodes").value = ""));
+  });
+  $("#roundUnassigned").addEventListener("click", (e) => {
+    const button = e.target.closest("[data-round-add]");
+    if (!button) return;
+    const round = Number($("#roundSelect").value);
+    changeRound(round, { add: [button.dataset.roundAdd] }, `${button.dataset.roundAdd}을(를) ${roundName(round)}에 넣었습니다.`);
+  });
+  $("#roundCards").addEventListener("click", async (e) => {
+    const remove = e.target.closest("[data-round-remove]");
+    if (remove) {
+      const round = Number(remove.dataset.round);
+      changeRound(round, { remove: [remove.dataset.roundRemove] }, `${remove.dataset.roundRemove}을(를) ${roundName(round)}에서 뺐습니다.`);
+      return;
+    }
+    const report = e.target.closest("[data-round-report]");
+    if (!report) return;
+    const label = report.textContent;
+    report.disabled = true;
+    report.textContent = "엑셀 만드는 중…";
+    try {
+      const [XLSX, data] = await Promise.all([loadXLSX(), api("roundReport", { round: Number(report.dataset.roundReport) })]);
+      downloadBook(XLSX, buildRoundWorkbook(XLSX, data), `study1_coding_${data.round}차_${kst(data.generatedAt).replace(/[-: ]/g, "").slice(0, 12)}.xlsx`);
+      toast(`${roundName(data.round)} 결과를 내려받았습니다.`);
+    } catch (error) {
+      toast(`엑셀을 만들지 못했습니다: ${error.message}`);
+    } finally {
+      report.disabled = false;
+      report.textContent = label;
+    }
+  });
+
   /* ---------- 코드 만들기 ---------- */
   $("#createForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -554,6 +662,166 @@
     return xlsxLoading;
   }
 
+  function downloadBook(XLSX, book, filename) {
+    const bytes = XLSX.write(book, { type: "array", bookType: "xlsx", compression: true });
+    const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+  }
+  function appendSheet(XLSX, book, rows, name, widths, empty = "해당 기록이 없습니다.") {
+    const sheet = XLSX.utils.json_to_sheet(rows.length ? rows : [{ 안내: empty }]);
+    if (widths && rows.length) sheet["!cols"] = widths.map((wch) => ({ wch }));
+    XLSX.utils.book_append_sheet(book, sheet, name);
+  }
+  const CODING_STATUS = { agreed: "일치", decided: "합의", pending: "미합의" };
+  const coderLabel = (id, name) => name || `코더 ${id}`;
+  // 최종 코딩: 메시지별 최종 범주 0/1 (일치하면 그 값, 불일치면 합의 결과, 미합의는 빈칸)
+  function finalCodingRows(finals, allLabels) {
+    const used = new Set(finals.flatMap((r) => r.finalLabels || []));
+    const labels = (allLabels || []).filter((l) => l.active || used.has(l.id));
+    const rows = finals.map((r) => {
+      const row = {
+        참가자코드: r.code,
+        과제: TASK_NAMES[r.taskCode] ?? r.taskCode,
+        화자: r.role === "user" ? "참가자" : "AI",
+        메시지ID: r.messageId,
+        첫메시지: r.opening ? "예" : "",
+        상태: CODING_STATUS[r.status] ?? r.status,
+      };
+      for (const l of labels) row[l.name] = r.finalLabels ? (r.finalLabels.includes(l.id) ? 1 : 0) : "";
+      row.최종근거 = r.decision?.rationale ?? "";
+      row.결정한코더 = r.decision ? coderLabel(r.decision.decidedBy, r.decision.decidedByName) : "";
+      row.결정시각 = r.decision ? kst(r.decision.decidedAt) : "";
+      row.메시지 = r.content;
+      return row;
+    });
+    return { rows, widths: [12, 18, 8, 10, 8, 8, ...labels.map(() => 10), 40, 12, 18, 80] };
+  }
+
+  // 차수 결과: 신뢰도(차수 전체·범주별·참가자별), 불일치 항목, 최종 코딩, 최종 점수
+  function buildRoundWorkbook(XLSX, data) {
+    const book = XLSX.utils.book_new();
+    const name = (id) => coderLabel(id, data.coderNames?.[id]);
+    const labelName = (id) => data.labels.find((l) => l.id === id)?.name ?? id;
+    const pct = (v) => (v == null ? "" : v);
+    const ready = data.participants.filter((p) => p.ready);
+    const sum = (key) => ready.reduce((n, p) => n + p[key], 0);
+
+    const summary = [
+      { 항목: "차수", 값: `${data.round}차` },
+      { 항목: "참가자 수", 값: data.codes.length },
+      { 항목: "참가자 코드", 값: data.codes.join(", ") },
+      { 항목: "두 코더 모두 완료", 값: ready.length },
+      { 항목: "불일치 메시지", 값: sum("disagreed") },
+      { 항목: "합의 완료", 값: sum("decided") },
+      { 항목: "미합의", 값: sum("pending") },
+      { 항목: "만든 시각", 값: kst(data.generatedAt) },
+      { 항목: "", 값: "" },
+      { 항목: "계산 방법", 값: "메시지 × 범주 칸마다 '이 메시지에 이 범주를 붙였는가'를 비교합니다. 차수 전체 값은 두 코더가 모두 완료한 참가자의 칸을 모두 합쳐 계산합니다. 합의 전 각자의 코딩 기준입니다." },
+    ];
+    appendSheet(XLSX, book, summary, "요약", [18, 100]);
+
+    const overall = data.reliability.map((r) => ({
+      코더A: name(r.coderA),
+      코더B: name(r.coderB),
+      참가자수: r.participants,
+      칸수: r.overall.cells,
+      일치율: pct(r.overall.agreement),
+      kappa: pct(r.overall.kappa),
+      코딩한칸일치율: pct(r.overall.positiveAgreement),
+      둘다코딩: r.overall.both,
+      A만: r.overall.aOnly,
+      B만: r.overall.bOnly,
+      둘다안함: r.overall.neither,
+    }));
+    appendSheet(XLSX, book, overall, "차수 신뢰도", [12, 12, 8, 8, 8, 8, 12, 8, 6, 6, 8], "두 코더가 모두 완료한 참가자가 없습니다.");
+
+    const perLabel = data.reliability.flatMap((r) =>
+      r.perLabel.map((l) => ({
+        코더A: name(r.coderA),
+        코더B: name(r.coderB),
+        범주: labelName(l.labelId),
+        일치율: pct(l.agreement),
+        kappa: pct(l.kappa),
+        코딩한칸일치율: pct(l.positiveAgreement),
+        둘다코딩: l.both,
+        A만: l.aOnly,
+        B만: l.bOnly,
+        둘다안함: l.neither,
+      })),
+    );
+    appendSheet(XLSX, book, perLabel, "범주별 신뢰도", [12, 12, 18, 8, 8, 12, 8, 6, 6, 8], "두 코더가 모두 완료한 참가자가 없습니다.");
+
+    const byCode = new Map(data.participants.map((p) => [p.code, p]));
+    const perParticipant = [
+      ...data.pairs.map((r) => {
+        const p = byCode.get(r.code);
+        return {
+          참가자코드: r.code,
+          상태: "비교 가능",
+          코더A: name(r.coderA),
+          코더B: name(r.coderB),
+          메시지수: r.messages,
+          일치율: pct(r.agreement),
+          kappa: pct(r.kappa),
+          코딩한칸일치율: pct(r.positiveAgreement),
+          일치메시지: r.codedMessages.agreed,
+          불일치메시지: r.codedMessages.disagreed,
+          합의완료: p.decided,
+          미합의: p.pending,
+        };
+      }),
+      ...data.participants
+        .filter((p) => !p.ready)
+        .map((p) => ({ 참가자코드: p.code, 상태: `대기 (완료 ${p.completedBy.length}명${p.completedBy.length ? `: ${p.completedBy.map(name).join(", ")}` : ""})` })),
+    ];
+    appendSheet(XLSX, book, perParticipant, "참가자별 신뢰도", [12, 22, 12, 12, 8, 8, 8, 12, 10, 10, 8, 8]);
+
+    const maxCoders = Math.max(2, ...data.disagreements.map((d) => d.coders.length));
+    const disagreements = data.disagreements.map((d) => {
+      const row = {
+        참가자코드: d.code,
+        과제: TASK_NAMES[d.taskCode] ?? d.taskCode,
+        화자: d.role === "user" ? "참가자" : "AI",
+        메시지ID: d.messageId,
+        메시지: d.content,
+      };
+      for (let i = 0; i < maxCoders; i += 1) {
+        const c = d.coders[i];
+        const n = String.fromCharCode(65 + i);
+        row[`코더${n}`] = c ? name(c.coderId) : "";
+        row[`코더${n} 범주`] = c ? c.labels.map((l) => labelName(l.labelId)).join(", ") || "해당 없음" : "";
+        row[`코더${n} 드래그 문장`] = c ? c.labels.map((l) => `[${labelName(l.labelId)}] ${l.quotes.join(" / ")}`).join("\n") : "";
+        row[`코더${n} 근거`] = c?.rationale ?? "";
+      }
+      row.상태 = CODING_STATUS[d.status] ?? d.status;
+      row.최종범주 = d.decision ? d.decision.labels.map(labelName).join(", ") || "해당 없음" : "";
+      row.최종근거 = d.decision?.rationale ?? "";
+      row.결정한코더 = d.decision ? coderLabel(d.decision.decidedBy, d.decision.decidedByName) : "";
+      row.결정시각 = d.decision ? kst(d.decision.decidedAt) : "";
+      return row;
+    });
+    appendSheet(XLSX, book, disagreements, "불일치 항목", [12, 18, 8, 10, 60, ...Array.from({ length: maxCoders }, () => [10, 16, 40, 40]).flat(), 8, 18, 40, 12, 18], "불일치 메시지가 없습니다.");
+
+    const finals = finalCodingRows(data.finalCodings, data.labels);
+    appendSheet(XLSX, book, finals.rows, "최종 코딩", finals.widths, "두 코더가 모두 완료한 참가자가 없습니다.");
+
+    const scoreLabels = data.labels.filter((l) => l.active || ready.some((p) => p.finalScores.participant[l.id] || p.finalScores.ai[l.id]));
+    const scores = ready.map((p) => {
+      const row = { 참가자코드: p.code, 메시지수: p.messages, 미합의: p.pending };
+      for (const l of scoreLabels) row[`참가자·${l.name}`] = p.finalScores.participant[l.id] ?? 0;
+      for (const l of scoreLabels) row[`AI·${l.name}`] = p.finalScores.ai[l.id] ?? 0;
+      return row;
+    });
+    appendSheet(XLSX, book, scores, "최종 점수", [12, 8, 8, ...scoreLabels.flatMap(() => [14, 14])], "두 코더가 모두 완료한 참가자가 없습니다.");
+    return book;
+  }
+
   function buildWorkbook(XLSX, records) {
     const summary = records.map(({ summary: s, task1, task2 }) => {
       const r = task1.ranking || {},
@@ -680,9 +948,11 @@
       const stamp = kst(data.exportedAt).replace(/[-: ]/g, "").slice(0, 12);
       const book = buildWorkbook(XLSX, data.records);
       const labelNames = new Map((data.labels || []).map((l) => [l.id, l.name]));
+      const coderNames = new Map((data.coders || []).map((c) => [String(c.id), c.name]));
       const codingRows = (data.codings || []).map((c) => ({
         참가자코드: c.participant_code,
-        코더: c.coder_id,
+        코더: coderNames.get(String(c.coder_id)) || c.coder_id,
+        코더번호: c.coder_id,
         과제: TASK_NAMES[c.task_code] ?? c.task_code,
         화자: c.speaker === "participant" ? "참가자" : "AI",
         범주: labelNames.get(c.label_id) ?? c.label_id,
@@ -695,17 +965,11 @@
         기록시각: kst(c.created_at),
       }));
       const codingSheet = XLSX.utils.json_to_sheet(codingRows.length ? codingRows : [{ 안내: "해당 기록이 없습니다." }]);
-      codingSheet["!cols"] = [12, 8, 18, 8, 16, 12, 60, 10, 8, 8, 30, 20].map((wch) => ({ wch }));
+      codingSheet["!cols"] = [12, 12, 8, 18, 8, 16, 12, 60, 10, 8, 8, 30, 20].map((wch) => ({ wch }));
       XLSX.utils.book_append_sheet(book, codingSheet, "코딩");
-      const bytes = XLSX.write(book, { type: "array", bookType: "xlsx", compression: true });
-      const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
-      link.download = `study1_participants_${codes.length}_${stamp}.xlsx`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+      const finals = finalCodingRows(data.finalCodings || [], data.labels);
+      appendSheet(XLSX, book, finals.rows, "최종 코딩", finals.widths, "두 코더가 모두 코딩 완료한 참가자가 없습니다.");
+      downloadBook(XLSX, book, `study1_participants_${codes.length}_${stamp}.xlsx`);
       toast(`${data.records.length}명의 기록을 내려받았습니다.`);
     } catch (error) {
       toast(`엑셀을 만들지 못했습니다: ${error.message}`);
@@ -722,7 +986,10 @@
     document.querySelectorAll(".tabs a").forEach((a) => a.classList.toggle("active", a.dataset.tab === tab));
     if ($("#appView").hidden) return;
     if (tab === "errors") loadErrors();
-    if (tab === "coding") loadCoders();
+    if (tab === "coding") {
+      loadCoders();
+      loadRounds();
+    }
   }
   addEventListener("hashchange", showTab);
   // 메뉴의 오류 건수: 최근 24시간 동안 생긴 오류(경고 제외)

@@ -107,7 +107,7 @@ async function handle(request) {
       }
       case "saveConsensusDecision": {
         const { coderId } = await requireCoder(request);
-        await saveConsensusDecision(coderId, String(body.code ?? ""), body.messageId, { labels: body.labels, rationale: body.rationale });
+        await saveConsensusDecision(coderId, String(body.code ?? ""), body.messageId, { labels: body.labels, counts: body.counts, rationale: body.rationale });
         return json({ saved: true, ...(await consensusForCode(String(body.code ?? ""), { role: "coder", coderId })) });
       }
       case "clearConsensusDecision": {

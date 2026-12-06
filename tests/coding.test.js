@@ -396,3 +396,43 @@ test("rounds: 차수 보고서에 차수 전체 신뢰도·참가자별 신뢰�
   assert.equal(r.finalCodings.length, 6);
   assert.equal((await call(adminPOST, { action: "roundReport", round: 3 }, admin)).body.codes.length, 0);
 }));
+
+test("consensus: 한 메시지에 같은 범주를 여러 문장에 붙이면 개수로 세고, 개수가 다르면 불일치로 합의한다", withBackend(seed(), async () => {
+  const h1 = await loginCoder("101");
+  const h2 = await loginCoder("202");
+  // 메시지 1 "제 말이 맞으니까 손전등을 1위로 하세요.": 101은 지배 2문장, 202는 지배 1문장
+  await code(h1, 1, "dominant", 0, 8);
+  await code(h1, 1, "dominant", 9, 20);
+  await code(h2, 1, "dominant", 0, 8);
+  // 메시지 3: 둘 다 순종 1개 → 일치
+  await code(h1, 3, "yielding", 0, 4);
+  await code(h2, 3, "yielding", 0, 4);
+  for (const h of [h1, h2]) await call(coderPOST, { action: "setComplete", code: "90000001", completed: true }, h);
+
+  let res = await call(coderPOST, { action: "consensus", code: "90000001" }, h1);
+  assert.deepEqual(res.body.items.map((i) => [i.messageId, i.countOnly]), [[1, true]], "범주는 같고 개수만 다름");
+  assert.deepEqual(res.body.items[0].coders.map((c) => c.counts), [{ dominant: 2 }, { dominant: 1 }]);
+  assert.equal(res.body.items[0].turn, 1);
+  assert.equal(res.body.finalScores.participant.yielding, 1);
+  assert.equal(res.body.finalScores.participant.dominant, 0, "미합의는 빠짐");
+  assert.deepEqual((await call(coderPOST, { action: "summary" }, h1)).body.results[0].consensus, { disagreed: 1, decided: 0 }, "요약도 개수 기준");
+
+  assert.equal((await call(coderPOST, { action: "saveConsensusDecision", code: "90000001", messageId: 1, counts: { dominant: -1 }, rationale: "x" }, h1)).status, 400);
+  res = await call(coderPOST, { action: "saveConsensusDecision", code: "90000001", messageId: 1, counts: { dominant: 2, friendly: 0, hostile: 1 }, rationale: "두 문장 모두 지시" }, h1);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const item = res.body.items[0];
+  assert.deepEqual(item.decision.counts, { dominant: 2, hostile: 1 });
+  assert.deepEqual(item.finalCounts, { dominant: 2, hostile: 1 });
+  assert.equal(res.body.finalScores.participant.dominant, 2);
+  assert.equal(res.body.finalScores.participant.hostile, 1);
+
+  const exported = await call(adminPOST, { action: "export", codes: ["90000001"] }, await loginAdmin());
+  assert.deepEqual(exported.body.finalCodings.map((r) => [r.taskCode, r.turn, r.role, r.finalCounts]), [
+    ["TASK_1_DESERT", 1, "user", { dominant: 2, hostile: 1 }],
+    ["TASK_1_DESERT", 1, "assistant", {}],
+    ["TASK_1_DESERT", 2, "user", { yielding: 1 }],
+    ["TASK_1_DESERT", 2, "assistant", {}],
+    ["TASK_2_CONFLICT", 1, "user", {}],
+    ["TASK_2_CONFLICT", 1, "assistant", {}],
+  ]);
+}));

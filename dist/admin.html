@@ -1749,6 +1749,8 @@ a.btn.primary {
         row[`코더${n} 범주`] = c ? countText(c.counts, labelName) : "";
         row[`코더${n} 드래그 문장`] = c ? c.labels.map((l) => `[${labelName(l.labelId)}] ${l.quotes.join(" / ")}`).join("\n") : "";
         row[`코더${n} 근거`] = c?.rationale ?? "";
+        row[`코더${n} 메모`] = c ? c.labels.flatMap((l) => (l.memos ?? []).map((m) => `[${labelName(l.labelId)}] ${m}`)).join("\n") : "";
+        row[`코더${n} 경계`] = c ? c.labels.filter((l) => l.boundary).map((l) => labelName(l.labelId)).join(", ") : "";
       }
       row.상태 = `${CODING_STATUS[d.status] ?? d.status}${d.countOnly ? " (개수 차이)" : ""}`;
       row.최종범주 = d.decision ? countText(d.decision.counts, labelName) : "";
@@ -1757,7 +1759,7 @@ a.btn.primary {
       row.결정시각 = d.decision ? kst(d.decision.decidedAt) : "";
       return row;
     });
-    appendSheet(XLSX, book, disagreements, "불일치 항목", [12, 18, 6, 8, 10, 60, ...Array.from({ length: maxCoders }, () => [10, 16, 40, 40]).flat(), 8, 18, 40, 12, 18], "불일치 메시지가 없습니다.");
+    appendSheet(XLSX, book, disagreements, "불일치 항목", [12, 18, 6, 8, 10, 60, ...Array.from({ length: maxCoders }, () => [10, 16, 40, 40, 30, 12]).flat(), 8, 18, 40, 12, 18], "불일치 메시지가 없습니다.");
 
     const finals = finalCodingRows(data.finalCodings, data.labels);
     appendSheet(XLSX, book, finals.rows, "최종 코딩", finals.widths, "두 코더가 모두 완료한 참가자가 없습니다.");
@@ -1916,10 +1918,11 @@ a.btn.primary {
         시작위치: c.start_offset,
         끝위치: c.end_offset,
         메모: c.memo ?? "",
+        경계: c.boundary ? 1 : 0,
         기록시각: kst(c.created_at),
       }));
       const codingSheet = XLSX.utils.json_to_sheet(codingRows.length ? codingRows : [{ 안내: "해당 기록이 없습니다." }]);
-      codingSheet["!cols"] = [12, 12, 8, 18, 8, 16, 12, 60, 10, 8, 8, 30, 20].map((wch) => ({ wch }));
+      codingSheet["!cols"] = [12, 12, 8, 18, 8, 16, 12, 60, 10, 8, 8, 30, 6, 20].map((wch) => ({ wch }));
       XLSX.utils.book_append_sheet(book, codingSheet, "코딩");
       const finals = finalCodingRows(data.finalCodings || [], data.labels);
       appendSheet(XLSX, book, finals.rows, "최종 코딩", finals.widths, "두 코더가 모두 코딩 완료한 참가자가 없습니다.");

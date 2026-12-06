@@ -508,8 +508,52 @@ body.armed .msg-text *::selection {
 }
 .coding-item .actions {
   display: flex;
+  justify-content: flex-end;
   gap: 4px;
   flex-wrap: wrap;
+}
+.coding-item q {
+  cursor: pointer;
+}
+.coding-item q:hover {
+  text-decoration: underline dotted;
+}
+.coding-item.boundary {
+  border-style: dashed;
+  border-left-style: solid;
+  background: var(--warn-soft);
+}
+.coding-item .memo {
+  display: block;
+  width: 100%;
+  min-height: 30px;
+  margin: 0 0 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+  resize: none;
+  overflow: hidden;
+  background: #fff;
+}
+.coding-item .memo:disabled {
+  background: transparent;
+  border-style: dashed;
+}
+.btn.boundary-btn.on {
+  color: var(--warn);
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  font-weight: 750;
+}
+.msg-text mark.boundary {
+  outline: 1.5px dashed var(--warn);
+  outline-offset: 1px;
+}
+.tag .tag-memo {
+  display: block;
+  color: var(--muted);
 }
 .complete-panel {
   position: sticky;

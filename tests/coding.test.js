@@ -445,3 +445,25 @@ test("consensus: 한 메시지에 같은 범주를 여러 문장에 붙이면 �
     ["TASK_2_CONFLICT", 1, "assistant", {}],
   ]);
 }));
+
+test("coder: 코딩마다 메모와 '경계' 표시를 저장하고, 합의 화면에서 함께 보인다", withBackend(seed(), async (backend) => {
+  const h1 = await loginCoder("101");
+  const h2 = await loginCoder("202");
+  const added = await code(h1, 3, "yielding", 0, 4);
+  const id = added.body.coding.id;
+  assert.equal((await call(coderPOST, { action: "updateCoding", id, memo: "Y1인지 애매함", boundary: true }, h1)).status, 200);
+  const row = backend.db.codings.find((c) => c.id === id);
+  assert.deepEqual([row.memo, row.boundary], ["Y1인지 애매함", true]);
+  const conv = await call(coderPOST, { action: "conversation", code: "90000001" }, h1);
+  assert.equal(conv.body.codings[0].boundary, true);
+  await call(coderPOST, { action: "updateCoding", id, boundary: false }, h1);
+  assert.equal(row.boundary, false, "경계 표시 해제");
+  await call(coderPOST, { action: "updateCoding", id, boundary: true }, h1);
+  assert.equal((await call(coderPOST, { action: "updateCoding", id, boundary: true }, h2)).status, 404, "다른 코더는 못 바꿈");
+
+  await code(h2, 3, "dominant", 0, 4);
+  for (const h of [h1, h2]) await call(coderPOST, { action: "setComplete", code: "90000001", completed: true }, h);
+  const res = await call(coderPOST, { action: "consensus", code: "90000001" }, h2);
+  const mine = res.body.items.find((i) => i.messageId === 3).coders.find((c) => c.coderId === "101");
+  assert.deepEqual(mine.labels.map((l) => [l.labelId, l.boundary, l.memos]), [["yielding", true, ["Y1인지 애매함"]]]);
+}));

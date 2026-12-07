@@ -17,6 +17,7 @@ import {
   saveConsensusNote,
   codingScope,
   finalsForViewer,
+  resetCodings,
   saveLabel,
   setComplete,
   updateCoding,
@@ -92,6 +93,10 @@ async function handle(request) {
       case "myCodings": {
         const { coderId } = await requireCoder(request);
         return json({ codings: await myCodings(coderId), labels: await listLabels() });
+      }
+      case "resetCodings": {
+        const { coderId } = await requireCoder(request);
+        return json(await resetCodings(coderId, String(body.code ?? "")));
       }
       case "setComplete": {
         const { coderId } = await requireCoder(request);

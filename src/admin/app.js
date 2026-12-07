@@ -684,15 +684,15 @@
   const CODING_STATUS = { agreed: "일치", modified: "일치→수정", resolved: "불일치→합의", pending: "미합의", decided: "합의" };
   const codingStatus = (r) => CODING_STATUS[r.kind ?? r.status] ?? r.kind ?? r.status;
   const coderLabel = (id, name) => name || `코더 ${id}`;
-  // 최종 코딩: 메시지별 범주 개수 (일치하면 그 값, 불일치면 합의 결과, 미합의는 빈칸)
-  // 문장 단위로 코딩하므로 한 메시지에 같은 범주가 여러 개일 수 있습니다.
+  // 최종 코딩: 메시지별 범주 0/1 (일치하면 그 값, 불일치면 합의 결과, 미합의는 빈칸)
+  // 단위는 메시지라 같은 범주를 여러 번 드래그해도 1입니다. 여러 범주는 함께 1일 수 있습니다.
   function finalLabelList(finals, allLabels) {
     const used = new Set(finals.flatMap((r) => Object.keys(r.finalCounts || {})));
     return (allLabels || []).filter((l) => l.active || used.has(l.id));
   }
   const countText = (counts, labelName) => {
     const entries = Object.entries(counts || {});
-    return entries.length ? entries.map(([id, n]) => `${labelName(id)}×${n}`).join(", ") : "해당 없음";
+    return entries.length ? entries.map(([id]) => labelName(id)).join(", ") : "해당 없음";
   };
   function finalCodingRows(finals, allLabels) {
     const labels = finalLabelList(finals, allLabels);
@@ -739,7 +739,7 @@
       })),
     );
   }
-  // 턴별 코딩: 한 행 = 참가자 × 과제 × 턴. 참가자 발화와 그에 대한 AI 응답의 범주별 개수 (턴 0은 AI 첫 메시지)
+  // 턴별 코딩: 한 행 = 참가자 × 과제 × 턴. 참가자 발화와 그에 대한 AI 응답의 범주별 0/1 (턴 0은 AI 첫 메시지)
   function turnRows(finals, allLabels) {
     const labels = finalLabelList(finals, allLabels);
     const turns = new Map();
@@ -781,9 +781,9 @@
       { 항목: "미합의", 값: sum("pending") },
       { 항목: "만든 시각", 값: kst(data.generatedAt) },
       { 항목: "", 값: "" },
-      { 항목: "신뢰도 계산", 값: "메시지 × 범주 칸마다 '이 메시지에 이 범주가 있는가'를 비교합니다(개수는 보지 않음). 차수 전체 값은 두 코더가 모두 완료한 참가자의 칸을 모두 합쳐 계산합니다. 합의 전 각자의 코딩 기준입니다." },
+      { 항목: "신뢰도 계산", 값: "메시지 × 범주 칸마다 '이 메시지에 이 범주가 있는가'를 비교합니다(같은 범주를 여러 번 드래그해도 1번). 차수 전체 값은 두 코더가 모두 완료한 참가자의 칸을 모두 합쳐 계산합니다. 합의 전 각자의 코딩 기준입니다." },
       { 항목: "과제 구분", 값: "신뢰도 시트는 '과제' 열로 전체(과제 1 + 과제 2) · 과제 1 · 과제 2를 나눕니다. 머리글의 ▼(자동 필터)로 하나만 골라 보세요." },
-      { 항목: "최종 값", 값: "메시지별 범주 개수(문장 수)입니다. 두 코더의 범주별 개수가 같으면 그 값, 다르면(개수만 달라도) 합의한 값이며, 미합의는 빈칸입니다. '턴별 코딩'은 참가자 발화와 그에 대한 AI 응답을 한 행으로 묶었습니다(턴 0 = AI 첫 메시지)." },
+      { 항목: "최종 값", 값: "메시지(프롬프트·응답 하나) 단위의 범주 0/1입니다. 한 메시지에 같은 범주를 여러 번 드래그해도 1이고, 여러 범주는 함께 1일 수 있습니다. 두 코더의 범주 구성이 같으면 그 값, 다르면 합의한 값이며, 미합의는 빈칸입니다. 최종 점수는 범주가 붙은 메시지 수입니다. '턴별 코딩'은 참가자 발화와 그에 대한 AI 응답을 한 행으로 묶었습니다(턴 0 = AI 첫 메시지)." },
     ];
     appendSheet(XLSX, book, summary, "요약", [18, 100]);
 
@@ -867,7 +867,7 @@
         row[`코더${n} 메모`] = c ? c.labels.flatMap((l) => (l.memos ?? []).map((m) => `[${labelName(l.labelId)}] ${m}`)).join("\n") : "";
         row[`코더${n} 경계`] = c ? c.labels.filter((l) => l.boundary).map((l) => labelName(l.labelId)).join(", ") : "";
       }
-      row.상태 = `${codingStatus(d)}${d.countOnly ? " (개수 차이)" : ""}`;
+      row.상태 = codingStatus(d);
       row.최종범주 = d.decision ? countText(d.decision.counts, labelName) : "";
       row.최종근거 = d.decision?.rationale ?? "";
       row.결정한코더 = d.decision ? coderLabel(d.decision.decidedBy, d.decision.decidedByName) : "";
@@ -883,7 +883,7 @@
     appendSheet(XLSX, book, historyRows(data.finalCodings, data.labels), "수정 이력", HISTORY_WIDTHS, "최종 결정을 저장·수정한 기록이 없습니다.");
 
     const scoreLabels = data.labels.filter((l) => l.active || ready.some((p) => p.finalScores.participant[l.id] || p.finalScores.ai[l.id]));
-    // 최종 점수: 참가자별 범주 개수 합 (미합의 메시지는 빠짐)
+    // 최종 점수: 참가자별로 범주가 붙은 메시지 수 (미합의 메시지는 빠짐)
     const scores = ready.map((p) => {
       const row = { 참가자코드: p.code, 메시지수: p.messages, 미합의: p.pending };
       for (const l of scoreLabels) row[`참가자·${l.name}`] = p.finalScores.participant[l.id] ?? 0;

@@ -122,11 +122,22 @@
   /* ---------------- 화면 전환 ---------------- */
   function route() {
     // #consensus/12345678 처럼 열어 둔 참가자를 주소에 남겨, 새로고침해도 합의 화면이 그대로 열립니다.
-    const [hashView, hashCode] = (location.hash || "").slice(1).split("/");
+    // #consensus/12345678/메시지id 이면 그 메시지를 골라 둔 채로 엽니다 (최종 코딩 탭의 '합의 화면' 링크).
+    const [hashView, hashCode, hashMessage] = (location.hash || "").slice(1).split("/");
     let view = hashView || (state.role === "admin" ? "compare" : "code");
-    if (view === "consensus" && /^\d{8}$/.test(hashCode ?? "") && state.consensus?.code !== hashCode) state.openConsensus = hashCode;
+    const wantMessage = /^-?\d+$/.test(hashMessage ?? "") ? Number(hashMessage) : null;
+    if (view === "consensus" && /^\d{8}$/.test(hashCode ?? "")) {
+      if (state.consensus?.code !== hashCode) {
+        state.openConsensus = hashCode;
+        cw.wantMessage = wantMessage;
+      } else if (wantMessage != null && state.consensus.items.some((i) => i.messageId === wantMessage)) {
+        cw.view = "all";
+        cw.selected = wantMessage;
+        setTimeout(() => (renderConsensus(), scrollToSelected("center")));
+      }
+    }
     if (state.role === "admin" && (view === "code" || view === "review")) view = "compare";
-    if (!["code", "review", "codebook", "compare", "consensus"].includes(view)) view = "code";
+    if (!["code", "review", "codebook", "compare", "consensus", "finals"].includes(view)) view = "code";
     $$(".view").forEach((v) => (v.hidden = v.id !== `view-${view}`));
     $$(".tabs a").forEach((a) => a.classList.toggle("active", a.dataset.view === view));
     if (view === "code") loadParticipants();
@@ -134,6 +145,7 @@
     if (view === "codebook") renderCodebook();
     if (view === "compare") loadSummary();
     if (view === "consensus") loadConsensusList();
+    if (view === "finals") loadFinals();
   }
   addEventListener("hashchange", () => state.role && route());
 
@@ -795,7 +807,7 @@
   };
   const isReadOnly = () => state.role !== "coder";
   const isMe = (coderId) => state.role === "coder" && String(state.coder?.id) === String(coderId);
-  const cw = { view: "all", task: "", selected: null, drafts: new Map() };
+  const cw = { view: "all", task: "", selected: null, drafts: new Map(), wantMessage: null };
 
   async function loadConsensusList() {
     try {
@@ -866,7 +878,9 @@
       cw.task = "";
       cw.drafts = new Map();
       const first = data.items.find((i) => i.kind === "pending") ?? data.items.find((i) => !i.agreed) ?? data.items[0];
-      cw.selected = first?.messageId ?? null;
+      const want = cw.wantMessage;
+      cw.wantMessage = null;
+      cw.selected = want != null && data.items.some((i) => i.messageId === want) ? want : (first?.messageId ?? null);
       $("#consensusList").hidden = true;
       $("#consensusWork").hidden = false;
       $("#view-consensus").classList.add("working");
@@ -1235,6 +1249,101 @@
     }
   });
 
+
+  /* ---------------- 최종 코딩 ---------------- */
+  // 메시지별 최종 범주와 근거를 모아 봅니다. 기본은 합의·수정한 메시지(근거가 있는 것)만.
+  const fin = { data: null };
+  const kindPill = (kind) => `<span class="pill ${KIND[kind].cls}">${KIND[kind].text}</span>`;
+  const labelChips = (counts) => {
+    const ids = Object.keys(counts ?? {}).filter((id) => counts[id]);
+    return ids.length ? ids.map((id) => `<span class="cw-tag" style="--label-color:${labelById(id).color}">${esc(labelById(id).name)}</span>`).join(" ") : `<span class="muted small">해당 없음</span>`;
+  };
+
+  async function loadFinals() {
+    $("#finalsRows").innerHTML = `<tr><td colspan="8" class="muted">불러오는 중…</td></tr>`;
+    try {
+      const data = await api("finals");
+      fin.data = data;
+      state.labels = data.labels;
+      const code = $("#finalsCode");
+      const keep = code.value;
+      code.innerHTML = `<option value="">전체 참가자 (${data.codes.length}명)</option>${data.codes.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}`;
+      if (data.codes.includes(keep)) code.value = keep;
+      const label = $("#finalsLabel");
+      const keepLabel = label.value;
+      label.innerHTML = `<option value="">전체 범주</option>${data.labels.map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("")}`;
+      label.value = keepLabel;
+      renderFinals();
+    } catch (error) {
+      $("#finalsRows").innerHTML = `<tr><td colspan="8" class="form-error">최종 코딩을 불러오지 못했습니다: ${esc(error.message)}</td></tr>`;
+      toast(`최종 코딩을 불러오지 못했습니다: ${error.message}`);
+    }
+  }
+
+  function renderFinals() {
+    const data = fin.data;
+    if (!data) return;
+    const code = $("#finalsCode").value;
+    const task = $("#finalsTask").value;
+    const kind = $("#finalsKind").value;
+    const label = $("#finalsLabel").value;
+    const q = $("#finalsSearch").value.trim().toLowerCase();
+    const scoped = data.rows.filter((r) => (!code || r.code === code) && (!task || r.taskCode === task));
+    const rows = scoped.filter((r) => {
+      if (kind === "decided" ? !r.decision : kind && r.kind !== kind) return false;
+      if (label && !r.finalCounts?.[label]) return false;
+      if (q && !`${r.content}\n${r.decision?.rationale ?? ""}\n${r.coders.map((c) => c.rationale).join("\n")}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    const n = (k) => scoped.filter((r) => r.kind === k).length;
+    $("#finalsStats").innerHTML = `<div class="stat"><span>메시지</span><strong>${scoped.length}</strong></div>
+      <div class="stat"><span>일치</span><strong>${n("agreed")}</strong></div>
+      <div class="stat"><span>불일치→합의</span><strong>${n("resolved")}</strong></div>
+      <div class="stat"><span>일치→수정</span><strong>${n("modified")}</strong></div>
+      <div class="stat"><span>미합의</span><strong>${n("pending")}</strong></div>`;
+    $("#finalsScores").innerHTML = code ? finalsScoreTable(scoped) : "";
+    const name = (id) => esc(coderName(id, data.coderNames[id]));
+    $("#finalsRows").innerHTML = rows.length
+      ? rows
+          .map((r) => {
+            const where = `${esc(TASK_NAMES[r.taskCode] ?? r.taskCode)}<br>${r.opening ? "첫 메시지" : `${r.turn}턴`} · ${r.role === "user" ? "참가자" : "AI"}`;
+            const coders = r.coders.map((c) => `<div class="fin-coder"><b>${name(c.coderId)}</b> ${labelChips(c.counts)}${c.rationale ? `<div class="muted small">${esc(c.rationale)}</div>` : ""}</div>`).join("");
+            const why = r.decision ? esc(r.decision.rationale) : r.kind === "agreed" ? `<span class="muted small">두 코더 일치 (근거 없음)</span>` : `<span class="muted small">아직 합의하지 않음</span>`;
+            const who = r.decision ? `${esc(coderName(r.decision.decidedBy, r.decision.decidedByName))}<br><span class="muted small">${esc(shortKst(r.decision.decidedAt))}</span>` : "";
+            const hist = r.history?.length ? `<details class="fin-hist"><summary>이력 ${r.history.length}</summary>${historyHtml(r)}</details>` : "";
+            return `<tr class="fin-row ${r.kind}">
+              <td><strong>${esc(r.code)}</strong></td>
+              <td class="small">${where}</td>
+              <td><div class="fin-text" title="눌러서 펼치기">${esc(r.content)}</div></td>
+              <td>${coders}</td>
+              <td>${r.finalCounts ? labelChips(r.finalCounts) : `<span class="muted small">-</span>`}</td>
+              <td>${kindPill(r.kind)}</td>
+              <td class="fin-why">${why}${hist}</td>
+              <td class="small">${who}<br><a class="btn small" href="#consensus/${esc(r.code)}/${r.messageId}">합의 화면</a></td>
+            </tr>`;
+          })
+          .join("")
+      : `<tr><td colspan="8" class="muted">${data.rows.length ? "조건에 맞는 메시지가 없습니다." : "아직 두 코더가 모두 완료한 참가자가 없습니다."}</td></tr>`;
+    $("#finalsCount").textContent = `${rows.length}개 메시지`;
+  }
+
+  function finalsScoreTable(rows) {
+    const score = { user: {}, ai: {} };
+    for (const r of rows) for (const [id, v] of Object.entries(r.finalCounts ?? {})) if (v) score[r.role === "user" ? "user" : "ai"][id] = (score[r.role === "user" ? "user" : "ai"][id] ?? 0) + 1;
+    const pending = rows.filter((r) => r.kind === "pending").length;
+    const used = state.labels.filter((l) => l.active || score.user[l.id] || score.ai[l.id]);
+    return `<table class="grid fin-score"><thead><tr><th>최종 점수</th>${used.map((l) => `<th><span class="dot" style="--label-color:${l.color}"></span>${esc(l.name)}</th>`).join("")}</tr></thead><tbody>
+      <tr><td>참가자 발화</td>${used.map((l) => `<td class="num">${score.user[l.id] ?? 0}</td>`).join("")}</tr>
+      <tr><td>AI 발화</td>${used.map((l) => `<td class="num">${score.ai[l.id] ?? 0}</td>`).join("")}</tr></tbody></table>
+      <p class="muted small">범주가 붙은 메시지 수입니다.${pending ? ` 미합의 메시지 ${pending}개는 빠져 있습니다.` : ""}</p>`;
+  }
+
+  ["#finalsCode", "#finalsTask", "#finalsKind", "#finalsLabel"].forEach((sel) => $(sel).addEventListener("change", renderFinals));
+  $("#finalsSearch").addEventListener("input", renderFinals);
+  $("#finalsRows").addEventListener("click", (e) => {
+    const text = e.target.closest(".fin-text");
+    if (text) text.classList.toggle("open");
+  });
 
   /* ---------------- 시작 ---------------- */
   const coderToken = store.get(CODER_TOKEN);

@@ -15,6 +15,7 @@ import {
   taskFilter,
   saveConsensusDecision,
   saveConsensusNote,
+  finalsForViewer,
   saveLabel,
   setComplete,
   updateCoding,
@@ -97,6 +98,11 @@ async function handle(request) {
         const viewer = viewerFrom(request);
         if (viewer.role === "coder") await requireCoder(request);
         return json(await compareForCode(String(body.code ?? ""), viewer, taskFilter(body.task)));
+      }
+      case "finals": {
+        const viewer = viewerFrom(request);
+        if (viewer.role === "coder") await requireCoder(request);
+        return json(await finalsForViewer(viewer));
       }
       case "consensus": {
         const viewer = viewerFrom(request);

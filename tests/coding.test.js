@@ -599,3 +599,28 @@ test("summary: 다른 코더를 기다리는 참가자를 함께 돌려주고, �
   assert.deepEqual([res.body.results.length, res.body.waiting], [1, []]);
   assert.ok(count <= 15, `요청 ${count}회`);
 }));
+
+test("finals: 최종 코딩 탭은 메시지별 최종 값·상태·근거를 돌려주고, 코더는 자기가 완료한 참가자만 본다", withBackend(seed(), async () => {
+  const h1 = await loginCoder("101");
+  const h2 = await loginCoder("202");
+  await code(h1, 1, "dominant", 0, 8);
+  await code(h2, 1, "hostile", 0, 8);
+  await code(h1, 3, "yielding", 0, 4);
+  await code(h2, 3, "yielding", 0, 4);
+  for (const h of [h1, h2]) await call(coderPOST, { action: "setComplete", code: "90000001", completed: true }, h);
+  await call(coderPOST, { action: "saveConsensusDecision", code: "90000001", messageId: 1, counts: { dominant: 1 }, rationale: "지시형 문장" }, h2);
+
+  const res = await call(coderPOST, { action: "finals" }, h1);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.codes, ["90000001"]);
+  const byId = Object.fromEntries(res.body.rows.map((r) => [r.messageId, r]));
+  assert.deepEqual([byId[1].kind, byId[1].finalCounts, byId[1].decision.rationale, byId[1].history.length], ["resolved", { dominant: 1 }, "지시형 문장", 1]);
+  assert.deepEqual(byId[1].coders.map((c) => c.counts), [{ dominant: 1 }, { hostile: 1 }]);
+  assert.equal(byId[3].kind, "agreed");
+  assert.equal(res.body.coderNames["202"] !== undefined, true);
+
+  const admin = await call(coderPOST, { action: "finals" }, await loginAdmin());
+  assert.equal(admin.body.codes.length, 1);
+  await call(coderPOST, { action: "setComplete", code: "90000001", completed: false }, h1);
+  assert.deepEqual((await call(coderPOST, { action: "finals" }, h1)).body.rows, [], "완료를 취소하면 안 보임");
+}));

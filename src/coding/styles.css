@@ -1288,3 +1288,69 @@ body.armed .msg-text *::selection {
   margin: 0;
   align-self: end;
 }
+
+/* 최종 코딩 탭 */
+.toolbar .field.grow {
+  flex: 1;
+  min-width: 180px;
+}
+.fin-table td {
+  vertical-align: top;
+}
+.fin-table tr.resolved td {
+  background: #f8fcfa;
+}
+.fin-table tr.modified td {
+  background: #f6f9fe;
+}
+.fin-table tr.pending td {
+  background: #fffaf2;
+}
+.fin-text {
+  max-width: 360px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-wrap;
+  cursor: pointer;
+}
+.fin-text.open {
+  display: block;
+  -webkit-line-clamp: unset;
+}
+.fin-coder + .fin-coder {
+  margin-top: 6px;
+}
+.fin-coder .cw-tag,
+.fin-table .cw-tag {
+  margin: 1px 0;
+}
+.fin-why {
+  min-width: 200px;
+  max-width: 340px;
+  white-space: pre-wrap;
+}
+.fin-hist {
+  margin-top: 6px;
+  white-space: normal;
+}
+.fin-hist summary {
+  cursor: pointer;
+  color: #1d4f86;
+  font-size: 12px;
+  font-weight: 750;
+}
+.fin-score {
+  margin-bottom: 4px;
+}
+#finalsScores {
+  margin-bottom: 12px;
+  overflow-x: auto;
+}
+a.btn {
+  display: inline-block;
+  margin-top: 4px;
+  text-decoration: none;
+  color: inherit;
+}

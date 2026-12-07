@@ -775,7 +775,18 @@
   });
 
   /* ---------------- 불일치 합의 ---------------- */
-  // 메시지 단위로 합의합니다. 각 코더는 자기 근거만 고치고, 최종 결정은 둘 중 누구나 저장할 수 있습니다.
+  // 참가자를 열면 대화 전체를 두 코더의 채팅창으로 나란히 보여 주고, 오른쪽 패널에서 메시지별 최종 개수를 정합니다.
+  // 일치한 메시지도 최종 값을 고칠 수 있습니다(일치→수정). 각 코더는 자기 근거만 고치고, 최종 결정은 둘 중 누구나 저장합니다.
+  const KIND = {
+    agreed: { text: "일치", cls: "grey" },
+    modified: { text: "일치→수정", cls: "blue" },
+    resolved: { text: "불일치→합의", cls: "ok" },
+    pending: { text: "미합의", cls: "warn" },
+  };
+  const isReadOnly = () => state.role !== "coder";
+  const isMe = (coderId) => state.role === "coder" && String(state.coder?.id) === String(coderId);
+  const cw = { view: "all", task: "", selected: null, drafts: new Map() };
+
   async function loadConsensusList() {
     try {
       const { results } = await api("summary");
@@ -801,7 +812,6 @@
       const wanted = state.openConsensus;
       state.openConsensus = null;
       if (wanted) showConsensus(wanted);
-      else if (state.consensus && byCode.has(state.consensus.code)) showConsensus(state.consensus.code, { scroll: false });
     } catch (error) {
       toast(`합의 목록을 불러오지 못했습니다: ${error.message}`);
     }
@@ -811,40 +821,165 @@
     if (button) showConsensus(button.dataset.consensus);
   });
 
-  const isReadOnly = () => state.role !== "coder";
-  const isMe = (coderId) => state.role === "coder" && String(state.coder?.id) === String(coderId);
+  function closeConsensus() {
+    state.consensus = null;
+    $("#view-consensus").classList.remove("working");
+    $("#consensusWork").hidden = true;
+    $("#consensusList").hidden = false;
+    loadConsensusList();
+  }
 
-  async function showConsensus(code, { scroll = true } = {}) {
-    const box = $("#consensusDetail");
-    box.innerHTML = `<p class="muted">불러오는 중…</p>`;
+  async function showConsensus(code) {
+    const msg = $("#consensusMsg");
+    msg.innerHTML = `<p class="muted">불러오는 중…</p>`;
     try {
       const data = await api("consensus", { code });
       if (!data.ready) {
-        state.consensus = null;
-        box.innerHTML = `<p class="muted">${esc(data.message)}</p>`;
+        msg.innerHTML = `<p class="muted">${esc(data.code)}: ${esc(data.message)}</p>`;
         return;
       }
+      msg.innerHTML = "";
       state.labels = data.labels;
       state.consensus = data;
+      cw.view = "all";
+      cw.task = "";
+      cw.drafts = new Map();
+      const first = data.items.find((i) => i.kind === "pending") ?? data.items.find((i) => !i.agreed) ?? data.items[0];
+      cw.selected = first?.messageId ?? null;
+      $("#consensusList").hidden = true;
+      $("#consensusWork").hidden = false;
+      $("#view-consensus").classList.add("working");
       renderConsensus();
-      if (scroll) box.scrollIntoView({ block: "start", behavior: "smooth" });
+      scrollToSelected("center");
     } catch (error) {
-      box.innerHTML = `<p class="form-error">${esc(error.message)}</p>`;
+      msg.innerHTML = `<p class="form-error">${esc(error.message)}</p>`;
     }
   }
 
-  function consensusProgress(data) {
-    const { disagreed, decided, pending } = data.progress;
-    return `<div class="stat"><span>불일치 메시지</span><strong>${disagreed}</strong></div>
-      <div class="stat"><span>합의 완료</span><strong>${decided}</strong></div>
-      <div class="stat"><span>남은 메시지</span><strong>${pending}</strong></div>`;
+  // 나를 왼쪽에, 다른 코더를 오른쪽에
+  function laneCoders() {
+    return [...state.consensus.coders].sort((a, b) => Number(isMe(b.coderId)) - Number(isMe(a.coderId))).slice(0, 2);
   }
+  const coderIn = (item, coderId) => item.coders.find((c) => c.coderId === coderId) ?? { coderId, counts: {}, labels: [], spans: [], rationale: "" };
+  const LANE_COLORS = ["#2f6fdb", "#8a3ffc"];
+  const countsText = (counts) => {
+    const entries = Object.entries(counts ?? {}).filter(([, n]) => n);
+    return entries.length ? entries.map(([id, n]) => `${labelById(id).name} ${n}`).join(", ") : "해당 없음";
+  };
+  function diffText(item) {
+    const [a, b] = laneCoders().map((c) => coderIn(item, c.coderId));
+    const ids = [...new Set([...Object.keys(a.counts), ...Object.keys(b?.counts ?? {})])];
+    return ids
+      .filter((id) => (a.counts[id] ?? 0) !== (b?.counts[id] ?? 0))
+      .map((id) => `${labelById(id).name} ${a.counts[id] ?? 0}:${b?.counts[id] ?? 0}`)
+      .join("<br>");
+  }
+  const whereText = (item) =>
+    [TASK_NAMES[item.taskCode] ?? "", item.opening ? "첫 메시지" : item.turn != null ? `${item.turn}턴` : "", item.role === "user" ? "참가자 발화" : "AI 발화"].filter(Boolean).join(" · ");
+
+  function visibleItems() {
+    const data = state.consensus;
+    return data.items.filter((i) => {
+      if (cw.task && i.taskCode !== cw.task) return false;
+      if (cw.view === "disagreed") return !i.agreed;
+      if (cw.view === "pending") return i.kind === "pending";
+      if (cw.view === "modified") return i.kind === "modified";
+      return true;
+    });
+  }
+
+  function laneHtml(item, coder, other) {
+    const who = item.role === "user" ? "참가자" : "AI";
+    const meta = `${who}${item.opening ? " · 첫 메시지" : item.turn != null ? ` · ${item.turn}턴` : ""}`;
+    const tags = coder.labels
+      .map((l) => {
+        const color = labelById(l.labelId).color;
+        const diff = (other.counts[l.labelId] ?? 0) !== l.count;
+        return `<span class="cw-tag${diff ? " diff" : ""}" style="--label-color:${color}">${esc(labelById(l.labelId).name)} <b>${l.count}</b>${l.boundary ? ` <small>경계</small>` : ""}</span>`;
+      })
+      .join("");
+    return `<div class="cw-lane"><div class="msg ${item.role === "user" ? "user" : "assistant"}"><span class="msg-meta">${meta}</span><div class="msg-text">${highlighted({ id: item.messageId, content: item.content }, coder.spans)}</div>${tags ? `<div class="cw-tags">${tags}</div>` : ""}</div></div>`;
+  }
+
+  function stateHtml(item) {
+    const k = KIND[item.kind];
+    let why = "";
+    if (item.kind === "pending") why = diffText(item) || "개수 차이";
+    else if (item.kind === "resolved") why = `최종<br>${esc(countsText(item.decision.counts))}`;
+    else if (item.kind === "modified") why = `원래 ${esc(countsText(item.coders[0].counts))}<br>→ ${esc(countsText(item.decision.counts))}`;
+    else why = Object.keys(item.coders[0]?.counts ?? {}).length ? esc(countsText(item.coders[0].counts)) : "코딩 없음";
+    const hist = item.history?.length ? `<small class="cw-hist">이력 ${item.history.length}</small>` : "";
+    return `<div class="cw-state"><span class="pill ${k.cls}">${k.text}</span><span>${why}</span>${hist}</div>`;
+  }
+
+  function convHtml() {
+    const data = state.consensus;
+    const lanes = laneCoders();
+    const items = visibleItems();
+    const head = `<div class="cw-colhead">${lanes
+      .map((c, i) => `<div><i style="background:${LANE_COLORS[i]}"></i>${esc(coderName(c.coderId, c.name))}의 코딩${isMe(c.coderId) ? " <small>(나)</small>" : ""}</div>`)
+      .join("")}<div class="center"><small>상태</small></div></div>`;
+    if (!items.length) return `${head}<p class="muted cw-empty">이 보기에 해당하는 메시지가 없습니다.</p>`;
+    let lastTask = null;
+    const rows = items
+      .map((item) => {
+        const divider = item.taskCode !== lastTask ? `<div class="task-divider">${esc(TASK_NAMES[item.taskCode] ?? item.taskCode)}</div>` : "";
+        lastTask = item.taskCode;
+        const [a, b] = lanes.map((c) => coderIn(item, c.coderId));
+        return `${divider}<div class="cw-row ${item.kind}${item.messageId === cw.selected ? " selected" : ""}" data-row="${item.messageId}">${laneHtml(item, a, b ?? a)}${b ? laneHtml(item, b, a) : ""}${stateHtml(item)}</div>`;
+      })
+      .join("");
+    return head + rows;
+  }
+
+  function subbarHtml() {
+    const data = state.consensus;
+    const scoped = data.items.filter((i) => !cw.task || i.taskCode === cw.task);
+    const disagreed = scoped.filter((i) => !i.agreed).length;
+    const pending = scoped.filter((i) => i.kind === "pending").length;
+    const modified = scoped.filter((i) => i.kind === "modified").length;
+    const done = disagreed - pending;
+    const tasks = [...new Set(data.items.map((i) => i.taskCode))];
+    const seg = (key, value, text) => `<button type="button" data-cw-${key}="${value}" class="${cw[key] === value ? "on" : ""}">${text}</button>`;
+    return `<button class="btn ghost small" type="button" data-cw-back>← 참가자 목록</button>
+      <h1>${esc(data.code)}</h1>
+      <div class="seg">${seg("view", "all", "전체 대화")}${seg("view", "disagreed", `불일치만 (${disagreed})`)}${seg("view", "pending", `미합의만 (${pending})`)}${seg("view", "modified", `일치→수정 (${modified})`)}</div>
+      ${tasks.length > 1 ? `<div class="seg">${seg("task", "", "과제 전체")}${tasks.map((t, i) => seg("task", t, `과제 ${i + 1}`)).join("")}</div>` : ""}
+      <div class="cw-progress">불일치 합의 ${done} / ${disagreed}<div class="bar"><span style="width:${disagreed ? Math.round((done / disagreed) * 100) : 100}%"></span></div></div>`;
+  }
+
+  function draftFor(item) {
+    if (cw.drafts.has(item.messageId)) return cw.drafts.get(item.messageId);
+    return {
+      counts: { ...(item.decision?.counts ?? (item.agreed ? item.coders[0]?.counts : {}) ?? {}) },
+      rationale: item.decision?.rationale ?? "",
+    };
+  }
+
+  function historyHtml(item) {
+    if (!item.history?.length) return `<p class="muted small">아직 수정 이력이 없습니다.</p>`;
+    return `<ol class="cw-history">${[...item.history]
+      .reverse()
+      .map((h) => {
+        const who = esc(coderName(h.by, h.byName));
+        const what =
+          h.action === "clear"
+            ? `결정 취소 <span class="muted">(${esc(countsText(h.previousCounts))} → 원래 값)</span>`
+            : h.previousCounts
+              ? `수정 <span class="muted">${esc(countsText(h.previousCounts))}</span> → <strong>${esc(countsText(h.counts))}</strong>`
+              : `결정 <strong>${esc(countsText(h.counts))}</strong>`;
+        const why = h.action === "clear" ? (h.previousRationale ? `<span class="muted">이전 근거: ${esc(h.previousRationale)}</span>` : "") : h.rationale ? `<span>${esc(h.rationale)}</span>` : "";
+        return `<li><div class="muted small">${esc(shortKst(h.at))} · ${who}</div><div>${what}</div>${why}</li>`;
+      })
+      .join("")}</ol>`;
+  }
+
   function finalScoreTable(data) {
     const used = data.labels.filter((l) => l.active || data.finalScores.participant[l.id] || data.finalScores.ai[l.id]);
-    return `<table class="grid"><thead><tr><th>범주</th><th>참가자 발화</th><th>AI 발화</th></tr></thead><tbody>${used
+    return `<table class="grid"><thead><tr><th>범주</th><th>참가자</th><th>AI</th></tr></thead><tbody>${used
       .map((l) => `<tr><td><span class="dot" style="--label-color:${l.color}"></span>${esc(l.name)}</td><td class="num">${data.finalScores.participant[l.id] ?? 0}</td><td class="num">${data.finalScores.ai[l.id] ?? 0}</td></tr>`)
       .join("")}</tbody></table>
-      <p class="muted small">메시지마다 범주별 개수(문장 수)를 더한 값입니다. 아직 합의하지 않은 메시지(${data.progress.pending}개)는 빠져 있습니다.</p>`;
+      <p class="muted small">메시지마다 범주별 개수를 더한 값입니다. 미합의 메시지(${data.progress.pending}개)는 빠져 있습니다.</p>`;
   }
 
   function decisionLabels(item) {
@@ -852,88 +987,136 @@
     const used = new Set([...item.coders.flatMap((c) => c.labels.map((l) => l.labelId)), ...(item.decision?.labels ?? [])]);
     return state.labels.filter((l) => l.active || used.has(l.id));
   }
-  function consensusCard(item) {
+
+  function sideHtml() {
+    const data = state.consensus;
+    const item = data.items.find((i) => i.messageId === cw.selected);
+    const nav = navTargets();
+    const disagreedList = data.items.filter((i) => !i.agreed && (!cw.task || i.taskCode === cw.task));
+    const pos = disagreedList.findIndex((i) => i.messageId === cw.selected);
+    const head = `<div class="cw-side-head"><button class="btn small" type="button" data-nav="prev"${nav.prev == null ? " disabled" : ""}>↑ 이전 불일치</button><h2>${item ? (pos >= 0 ? `불일치 ${pos + 1} / ${disagreedList.length}` : "일치 메시지") : "메시지 선택"}</h2><button class="btn small" type="button" data-nav="next"${nav.next == null ? " disabled" : ""}>다음 불일치 ↓</button></div>`;
+    const scores = `<details class="sec"><summary>최종 점수 (참가자 전체)</summary>${finalScoreTable(data)}</details>`;
+    if (!item) return `${head}<div class="cw-side-body"><p class="muted">왼쪽에서 메시지를 누르세요.</p>${scores}</div>`;
     const ro = isReadOnly();
-    const status = `${item.countOnly ? `<span class="pill none">개수 차이</span> ` : ""}${item.status === "decided" ? `<span class="pill done">합의 완료</span>` : `<span class="pill active">미합의</span>`}`;
-    const where = [TASK_NAMES[item.taskCode] ?? "", item.turn != null ? `${item.turn}턴` : "", item.role === "user" ? "참가자 발화" : item.opening ? "AI 첫 메시지" : "AI 발화"].filter(Boolean).join(" · ");
-    const coders = item.coders
-      .map((c) => {
-        const mine = isMe(c.coderId);
-        const note = mine
-          ? `<textarea data-note="${item.messageId}" maxlength="2000" placeholder="이렇게 코딩한 근거를 적어 주세요. 칸을 벗어나면 저장됩니다.">${esc(c.rationale)}</textarea>`
-          : c.rationale
-            ? `<p class="note-text">${esc(c.rationale)}</p>`
-            : `<p class="muted small">아직 근거를 적지 않았습니다.</p>`;
-        return `<div class="col${mine ? " me" : ""}"><strong>${esc(coderName(c.coderId, c.name))}${mine ? " (나)" : ""}</strong>${tagList(c.labels)}<div class="note"><span>근거</span>${note}</div></div>`;
+    const lanes = laneCoders();
+    const coders = lanes.map((c) => coderIn(item, c.coderId));
+    const draft = draftFor(item);
+    const idx = data.items.indexOf(item);
+    const prev = data.items[idx - 1];
+    const ctx = prev && prev.taskCode === item.taskCode ? `<div class="cw-ctx">직전 ${prev.role === "user" ? "참가자" : "AI"}: ${esc(prev.content.length > 140 ? `${prev.content.slice(0, 140)}…` : prev.content)}</div>` : "";
+    const rows = decisionLabels(item)
+      .map((l) => {
+        const vals = coders.map((c) => c.counts[l.id] ?? 0);
+        const differ = vals.some((v) => v !== vals[0]);
+        const n = draft.counts[l.id] ?? 0;
+        return `<tr class="${differ ? "differ" : ""}"><td><span class="dot" style="--label-color:${l.color}"></span>${esc(l.name)}</td>${vals.map((v) => `<td class="num">${v}</td>`).join("")}<td><span class="stepper${n ? " on" : ""}"><button type="button" data-step="-1" data-label="${esc(l.id)}"${ro ? " disabled" : ""} aria-label="${esc(l.name)} 줄이기">−</button><span>${n}</span><button type="button" data-step="1" data-label="${esc(l.id)}"${ro ? " disabled" : ""} aria-label="${esc(l.name)} 늘리기">+</button></span></td></tr>`;
       })
       .join("");
-    const chosen = item.decision?.counts ?? {};
-    const checks = decisionLabels(item)
-      .map(
-        (l) =>
-          `<label class="check${chosen[l.id] ? " on" : ""}" style="--label-color:${l.color}"><span class="dot"></span>${esc(l.name)}<input type="number" min="0" max="50" step="1" inputmode="numeric" data-count="${esc(l.id)}" value="${chosen[l.id] ?? 0}" aria-label="${esc(l.name)} 개수"${ro ? " disabled" : ""} /></label>`,
-      )
+    const notes = coders
+      .map((c, i) => {
+        const mine = isMe(c.coderId);
+        const extras = c.labels
+          .filter((l) => l.boundary || l.memos?.length)
+          .map((l) => `<div class="small">${esc(labelById(l.labelId).name)}${l.boundary ? ` <span class="pill none">경계</span>` : ""}${l.memos?.length ? ` 메모: ${l.memos.map(esc).join(" / ")}` : ""}</div>`)
+          .join("");
+        const body = mine
+          ? `<textarea data-note="${item.messageId}" maxlength="2000" placeholder="이렇게 코딩한 근거. 칸을 벗어나면 저장됩니다.">${esc(c.rationale)}</textarea>`
+          : c.rationale
+            ? `<p class="note-text">${esc(c.rationale)}</p>`
+            : `<p class="muted small">근거를 적지 않았습니다.</p>`;
+        return `<div class="cw-note"><div class="n"><i style="background:${LANE_COLORS[i]}"></i>${esc(coderName(c.coderId, lanes[i].name))}${mine ? " (나)" : ""}</div>${body}${extras}</div>`;
+      })
       .join("");
+    const k = KIND[item.kind];
     const decided = item.decision
-      ? `<span class="muted small">${esc(coderName(item.decision.decidedBy, item.decision.decidedByName))} · ${esc(shortKst(item.decision.decidedAt))} 결정</span>`
-      : `<span class="muted small">아직 결정하지 않았습니다.</span>`;
+      ? `<p class="muted small">${esc(coderName(item.decision.decidedBy, item.decision.decidedByName))} · ${esc(shortKst(item.decision.decidedAt))} 결정</p>`
+      : item.agreed
+        ? `<p class="muted small">두 코더가 일치해 이 값이 그대로 최종 값입니다. 논의 후 바꾸려면 개수를 고치고 근거를 적어 저장하세요.</p>`
+        : "";
     const buttons = ro
       ? ""
-      : `${item.decision ? `<button class="btn small" type="button" data-clear="${item.messageId}">결정 취소</button>` : ""}<button class="btn small primary" type="button" data-decide="${item.messageId}">${item.decision ? "결정 수정" : "최종 결정 저장"}</button>`;
-    return `<article class="cons-card ${item.status}" data-msg="${item.messageId}">
-      <div class="cons-meta"><span class="muted small">${esc(where)}</span>${status}</div>
-      <div class="text">${esc(item.content)}</div>
-      <div class="cols">${coders}</div>
-      <div class="decision">
-        <strong>최종 결정</strong>
-        <div class="checks">${checks}</div>
-        <p class="muted small">이 메시지에서 범주마다 몇 문장(개)인지 적으세요. 모두 0이면 '해당 없음'으로 결정됩니다.</p>
-        <label class="field"><span>최종 근거</span><textarea data-final maxlength="2000" placeholder="논의한 내용과 최종 판단 근거"${ro ? " disabled" : ""}>${esc(item.decision?.rationale ?? "")}</textarea></label>
-        <div class="foot">${decided}${buttons}</div>
+      : `<div class="cw-foot">${item.decision ? `<button class="btn small" type="button" data-clear>결정 취소 (원래 값으로)</button>` : "<span></span>"}<button class="btn primary" type="button" data-decide>${item.decision ? "수정 저장" : "저장"}하고 다음 ↓</button></div>`;
+    return `${head}<div class="cw-side-body">
+      <div class="sec"><h3>${esc(whereText(item))} <span class="pill ${k.cls}">${k.text}</span></h3>${ctx}</div>
+      ${ro ? `<p class="muted small">관리자는 보기만 할 수 있습니다. 근거와 최종 결정은 코더가 저장합니다.</p>` : ""}
+      <div class="sec"><h3>범주별 비교와 최종 개수</h3>
+        <table class="cw-table"><thead><tr><th>범주</th>${lanes.map((c, i) => `<th style="color:${LANE_COLORS[i]}">${esc(coderName(c.coderId, c.name))}</th>`).join("")}<th>최종</th></tr></thead><tbody>${rows}</tbody></table>
+        ${ro ? "" : `<div class="cw-copy">${lanes.map((c, i) => `<button class="btn small" type="button" data-copy="${i}">${esc(coderName(c.coderId, c.name))} 값으로</button>`).join("")}</div>`}
       </div>
-    </article>`;
-  }
-  function renderConsensus() {
-    const data = state.consensus;
-    const box = $("#consensusDetail");
-    const onlyPending = state.consensusOnlyPending ?? false;
-    const items = data.items.filter((i) => !onlyPending || i.status === "pending");
-    box.innerHTML = `<div class="compare-detail">
-      <div class="detail-head"><h2>${esc(data.code)} · ${data.coders.map((c) => esc(coderName(c.coderId, c.name))).join(" · ")}</h2>
-        <label class="filter"><input type="checkbox" id="consensusOnlyPending"${onlyPending ? " checked" : ""} /> 남은 것만 보기</label></div>
-      ${isReadOnly() ? `<p class="muted small">관리자는 보기만 할 수 있습니다. 근거와 최종 결정은 코더가 저장합니다.</p>` : ""}
-      <div class="stat-row" id="consensusProgress">${consensusProgress(data)}</div>
-      <h2>최종 점수</h2>
-      <div id="consensusScores">${finalScoreTable(data)}</div>
-      <h2>메시지 (${items.length})</h2>
-      <div class="cons-list">${items.length ? items.map(consensusCard).join("") : `<p class="muted">${data.items.length ? "남은 메시지가 없습니다. 모두 합의했습니다." : "불일치한 메시지가 없습니다."}</p>`}</div>
+      <div class="sec"><h3>각자의 근거</h3>${notes}</div>
+      <div class="sec"><h3>최종 근거</h3>
+        <textarea data-final maxlength="2000" placeholder="논의한 내용과 최종 판단 근거"${ro ? " disabled" : ""}>${esc(draft.rationale)}</textarea>
+        ${decided}${buttons}
+        <p class="muted small">모두 0이면 '해당 없음'으로 결정됩니다.</p>
+      </div>
+      <div class="sec"><h3>수정 이력${item.history?.length ? ` (${item.history.length})` : ""}</h3>${historyHtml(item)}</div>
+      ${scores}
     </div>`;
   }
-  function refreshConsensus(data, messageId) {
-    state.consensus = data;
-    $("#consensusProgress").innerHTML = consensusProgress(data);
-    $("#consensusScores").innerHTML = finalScoreTable(data);
-    const item = data.items.find((i) => i.messageId === messageId);
-    const card = $(`.cons-card[data-msg="${messageId}"]`);
-    if (item && card) {
-      // 다른 카드에 적고 있던 내용은 그대로 두고, 바뀐 카드만 다시 그립니다. 내 근거는 입력 중인 값을 유지합니다.
-      const draft = card.querySelector("textarea[data-note]")?.value;
-      card.outerHTML = consensusCard(item);
-      const fresh = $(`.cons-card[data-msg="${messageId}"] textarea[data-note]`);
-      if (fresh && draft != null) fresh.value = draft;
-    } else card?.remove();
+
+  // 이전/다음 불일치 (현재 과제 필터 안에서)
+  function navTargets() {
+    const items = state.consensus.items.filter((i) => !cw.task || i.taskCode === cw.task);
+    const idx = items.findIndex((i) => i.messageId === cw.selected);
+    const before = items.slice(0, Math.max(idx, 0)).reverse();
+    const after = idx < 0 ? items : items.slice(idx + 1);
+    return { prev: before.find((i) => !i.agreed)?.messageId ?? null, next: after.find((i) => !i.agreed)?.messageId ?? null, nextPending: after.find((i) => i.kind === "pending")?.messageId ?? null };
   }
 
-  $("#consensusDetail").addEventListener("input", (e) => {
-    const input = e.target.closest("input[data-count]");
-    if (input) input.closest(".check").classList.toggle("on", Number(input.value) > 0);
+  function renderConsensus() {
+    $("#cwSubbar").innerHTML = subbarHtml();
+    $("#cwConv").innerHTML = convHtml();
+    $("#cwSide").innerHTML = sideHtml();
+  }
+  function renderSide() {
+    const side = $("#cwSide");
+    const top = side.scrollTop;
+    side.innerHTML = sideHtml();
+    side.scrollTop = top;
+  }
+  function select(messageId, { scroll = false } = {}) {
+    cw.selected = messageId;
+    $$("#cwConv .cw-row.selected").forEach((r) => r.classList.remove("selected"));
+    $(`#cwConv .cw-row[data-row="${messageId}"]`)?.classList.add("selected");
+    $("#cwSide").innerHTML = sideHtml();
+    $("#cwSide").scrollTop = 0;
+    if (scroll) scrollToSelected();
+  }
+  function scrollToSelected(block = "nearest") {
+    $(`#cwConv .cw-row[data-row="${cw.selected}"]`)?.scrollIntoView({ block, behavior: block === "center" ? "auto" : "smooth" });
+  }
+  function saveDraft() {
+    const item = state.consensus?.items.find((i) => i.messageId === cw.selected);
+    if (!item) return null;
+    const draft = draftFor(item);
+    cw.drafts.set(item.messageId, draft);
+    return draft;
+  }
+
+  $("#cwSubbar").addEventListener("click", (e) => {
+    if (e.target.closest("[data-cw-back]")) return closeConsensus();
+    const view = e.target.closest("[data-cw-view]");
+    const task = e.target.closest("[data-cw-task]");
+    if (!view && !task) return;
+    if (view) cw.view = view.dataset.cwView;
+    if (task) cw.task = task.dataset.cwTask;
+    renderConsensus();
+    scrollToSelected("center");
   });
-  $("#consensusDetail").addEventListener("change", async (e) => {
-    if (e.target.id === "consensusOnlyPending") {
-      state.consensusOnlyPending = e.target.checked;
-      renderConsensus();
-      return;
+
+  $("#cwConv").addEventListener("click", (e) => {
+    if (String(getSelection?.() ?? "").length) return; // 글자를 고르는 중이면 선택을 바꾸지 않습니다
+    const row = e.target.closest(".cw-row");
+    if (row) select(Number(row.dataset.row));
+  });
+
+  $("#cwSide").addEventListener("input", (e) => {
+    if (e.target.matches("textarea[data-final]")) {
+      const draft = saveDraft();
+      if (draft) draft.rationale = e.target.value;
     }
+  });
+  $("#cwSide").addEventListener("change", async (e) => {
     const note = e.target.closest("textarea[data-note]");
     if (!note || !state.consensus) return;
     const messageId = Number(note.dataset.note);
@@ -946,48 +1129,80 @@
       toast(`근거를 저장하지 못했습니다: ${error.message}`);
     }
   });
-  $("#consensusDetail").addEventListener("click", async (e) => {
+  $("#cwSide").addEventListener("click", async (e) => {
+    const data = state.consensus;
+    if (!data) return;
+    const nav = e.target.closest("[data-nav]");
+    if (nav) {
+      const target = navTargets()[nav.dataset.nav];
+      if (target != null) {
+        if (!visibleItems().some((i) => i.messageId === target)) {
+          cw.view = "all";
+          renderConsensus();
+        }
+        select(target, { scroll: true });
+      }
+      return;
+    }
+    const item = data.items.find((i) => i.messageId === cw.selected);
+    if (!item) return;
+    const step = e.target.closest("[data-step]");
+    if (step) {
+      const draft = saveDraft();
+      const id = step.dataset.label;
+      const n = Math.min(50, Math.max(0, (draft.counts[id] ?? 0) + Number(step.dataset.step)));
+      if (n) draft.counts[id] = n;
+      else delete draft.counts[id];
+      renderSide();
+      return;
+    }
+    const copy = e.target.closest("[data-copy]");
+    if (copy) {
+      const draft = saveDraft();
+      draft.counts = { ...coderIn(item, laneCoders()[Number(copy.dataset.copy)].coderId).counts };
+      renderSide();
+      return;
+    }
     const decide = e.target.closest("[data-decide]");
     const clear = e.target.closest("[data-clear]");
-    if (!(decide || clear) || !state.consensus) return;
+    if (!decide && !clear) return;
     const button = decide || clear;
-    const card = button.closest(".cons-card");
-    const messageId = Number(card.dataset.msg);
-    const code = state.consensus.code;
+    const code = data.code;
+    const messageId = item.messageId;
     if (decide) {
-      const counts = {};
-      for (const input of $$(".checks input[data-count]", card)) {
-        const n = Number(input.value || 0);
-        if (!Number.isInteger(n) || n < 0 || n > 50) {
-          toast("개수는 0~50 사이 정수로 적어 주세요.");
-          input.focus();
-          return;
-        }
-        if (n) counts[input.dataset.count] = n;
-      }
-      const labels = Object.keys(counts);
-      const rationale = card.querySelector("textarea[data-final]").value.trim();
+      const draft = draftFor(item);
+      const rationale = $("#cwSide textarea[data-final]").value.trim();
       if (!rationale) {
         toast("최종 근거를 적어 주세요.");
-        card.querySelector("textarea[data-final]").focus();
+        $("#cwSide textarea[data-final]").focus();
         return;
       }
+      const counts = Object.fromEntries(Object.entries(draft.counts).filter(([, n]) => n > 0));
       button.disabled = true;
       try {
-        const data = await api("saveConsensusDecision", { code, messageId, counts, rationale });
-        refreshConsensus(data, messageId);
-        toast(labels.length ? `최종 결정: ${labels.map((id) => `${labelById(id).name}×${counts[id]}`).join(", ")}` : "최종 결정: 해당 없음");
+        const next = navTargets().nextPending ?? navTargets().next;
+        const fresh = await api("saveConsensusDecision", { code, messageId, counts, rationale });
+        cw.drafts.delete(messageId);
+        state.consensus = fresh;
+        toast(`최종 결정: ${countsText(counts)}`);
+        if (next != null && !visibleItems().some((i) => i.messageId === next)) cw.view = "all";
+        if (next != null) cw.selected = next;
+        renderConsensus();
+        scrollToSelected();
       } catch (error) {
         button.disabled = false;
         toast(error.message);
       }
       return;
     }
-    if (!confirm("이 메시지의 최종 결정을 취소할까요? 최종 점수에서 빠집니다.")) return;
+    const back = item.agreed ? "두 코더가 일치했던 원래 값으로 돌아갑니다." : "이 메시지는 다시 미합의가 되고 최종 점수에서 빠집니다.";
+    if (!confirm(`이 메시지의 최종 결정을 취소할까요? ${back}`)) return;
     button.disabled = true;
     try {
-      const data = await api("clearConsensusDecision", { code, messageId });
-      refreshConsensus(data, messageId);
+      const fresh = await api("clearConsensusDecision", { code, messageId });
+      cw.drafts.delete(messageId);
+      state.consensus = fresh;
+      renderConsensus();
       toast("최종 결정을 취소했습니다.");
     } catch (error) {
       button.disabled = false;

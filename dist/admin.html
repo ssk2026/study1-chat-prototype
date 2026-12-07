@@ -1598,7 +1598,9 @@ a.btn.primary {
     if (rows.length && sheet["!ref"]) sheet["!autofilter"] = { ref: sheet["!ref"] };
     XLSX.utils.book_append_sheet(book, sheet, name);
   }
-  const CODING_STATUS = { agreed: "일치", decided: "합의", pending: "미합의" };
+  // 일치: 두 코더 값 그대로 · 일치→수정: 일치했지만 논의 후 바꿈 · 불일치→합의 · 미합의
+  const CODING_STATUS = { agreed: "일치", modified: "일치→수정", resolved: "불일치→합의", pending: "미합의", decided: "합의" };
+  const codingStatus = (r) => CODING_STATUS[r.kind ?? r.status] ?? r.kind ?? r.status;
   const coderLabel = (id, name) => name || `코더 ${id}`;
   // 최종 코딩: 메시지별 범주 개수 (일치하면 그 값, 불일치면 합의 결과, 미합의는 빈칸)
   // 문장 단위로 코딩하므로 한 메시지에 같은 범주가 여러 개일 수 있습니다.
@@ -1620,16 +1622,40 @@ a.btn.primary {
         화자: r.role === "user" ? "참가자" : "AI",
         메시지ID: r.messageId,
         첫메시지: r.opening ? "예" : "",
-        상태: CODING_STATUS[r.status] ?? r.status,
+        상태: codingStatus(r),
       };
       for (const l of labels) row[l.name] = r.finalCounts ? (r.finalCounts[l.id] ?? 0) : "";
       row.최종근거 = r.decision?.rationale ?? "";
       row.결정한코더 = r.decision ? coderLabel(r.decision.decidedBy, r.decision.decidedByName) : "";
       row.결정시각 = r.decision ? kst(r.decision.decidedAt) : "";
+      row.수정횟수 = r.history?.length ?? 0;
       row.메시지 = r.content;
       return row;
     });
-    return { rows, widths: [12, 18, 6, 8, 10, 8, 8, ...labels.map(() => 10), 40, 12, 18, 80] };
+    return { rows, widths: [12, 18, 6, 8, 10, 8, 12, ...labels.map(() => 10), 40, 12, 18, 8, 80] };
+  }
+  // 수정 이력: 최종 결정을 저장·수정·취소할 때마다 한 행 (오래된 것부터)
+  const HISTORY_WIDTHS = [12, 18, 6, 8, 10, 12, 10, 24, 24, 40, 40, 12, 18, 60];
+  function historyRows(finals, allLabels) {
+    const labelName = (id) => (allLabels || []).find((l) => l.id === id)?.name ?? id;
+    return finals.flatMap((r) =>
+      (r.history ?? []).map((h) => ({
+        참가자코드: r.code,
+        과제: TASK_NAMES[r.taskCode] ?? r.taskCode,
+        턴: r.turn ?? "",
+        화자: r.role === "user" ? "참가자" : "AI",
+        메시지ID: r.messageId,
+        현재상태: codingStatus(r),
+        작업: h.action === "clear" ? "결정 취소" : h.previousCounts ? "수정" : "결정",
+        이전값: h.previousCounts ? countText(h.previousCounts, labelName) : "",
+        바꾼값: h.counts ? countText(h.counts, labelName) : "(원래 값으로)",
+        근거: h.action === "clear" ? "" : h.rationale,
+        이전근거: h.previousRationale ?? "",
+        코더: coderLabel(h.by, h.byName),
+        시각: kst(h.at),
+        메시지: r.content,
+      })),
+    );
   }
   // 턴별 코딩: 한 행 = 참가자 × 과제 × 턴. 참가자 발화와 그에 대한 AI 응답의 범주별 개수 (턴 0은 AI 첫 메시지)
   function turnRows(finals, allLabels) {
@@ -1759,7 +1785,7 @@ a.btn.primary {
         row[`코더${n} 메모`] = c ? c.labels.flatMap((l) => (l.memos ?? []).map((m) => `[${labelName(l.labelId)}] ${m}`)).join("\n") : "";
         row[`코더${n} 경계`] = c ? c.labels.filter((l) => l.boundary).map((l) => labelName(l.labelId)).join(", ") : "";
       }
-      row.상태 = `${CODING_STATUS[d.status] ?? d.status}${d.countOnly ? " (개수 차이)" : ""}`;
+      row.상태 = `${codingStatus(d)}${d.countOnly ? " (개수 차이)" : ""}`;
       row.최종범주 = d.decision ? countText(d.decision.counts, labelName) : "";
       row.최종근거 = d.decision?.rationale ?? "";
       row.결정한코더 = d.decision ? coderLabel(d.decision.decidedBy, d.decision.decidedByName) : "";
@@ -1772,6 +1798,7 @@ a.btn.primary {
     appendSheet(XLSX, book, finals.rows, "최종 코딩", finals.widths, "두 코더가 모두 완료한 참가자가 없습니다.");
     const turns = turnRows(data.finalCodings, data.labels);
     appendSheet(XLSX, book, turns.rows, "턴별 코딩", turns.widths, "두 코더가 모두 완료한 참가자가 없습니다.");
+    appendSheet(XLSX, book, historyRows(data.finalCodings, data.labels), "수정 이력", HISTORY_WIDTHS, "최종 결정을 저장·수정한 기록이 없습니다.");
 
     const scoreLabels = data.labels.filter((l) => l.active || ready.some((p) => p.finalScores.participant[l.id] || p.finalScores.ai[l.id]));
     // 최종 점수: 참가자별 범주 개수 합 (미합의 메시지는 빠짐)
@@ -1935,6 +1962,7 @@ a.btn.primary {
       appendSheet(XLSX, book, finals.rows, "최종 코딩", finals.widths, "두 코더가 모두 코딩 완료한 참가자가 없습니다.");
       const turns = turnRows(data.finalCodings || [], data.labels);
       appendSheet(XLSX, book, turns.rows, "턴별 코딩", turns.widths, "두 코더가 모두 코딩 완료한 참가자가 없습니다.");
+      appendSheet(XLSX, book, historyRows(data.finalCodings || [], data.labels), "수정 이력", HISTORY_WIDTHS, "최종 결정을 저장·수정한 기록이 없습니다.");
       downloadBook(XLSX, book, `study1_participants_${codes.length}_${stamp}.xlsx`);
       toast(`${data.records.length}명의 기록을 내려받았습니다.`);
     } catch (error) {

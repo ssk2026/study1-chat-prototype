@@ -13,7 +13,7 @@ process.env.NODE_ENV = "test";
 const PRIMARY_KEYS = { sessions: "id", task1_rankings: "session_id", task2_opinions: "session_id", participant_codes: "code", messages: "id", events: "id" };
 
 export function createBackend(seed = {}) {
-  const db = { sessions: [], messages: [], events: [], task1_rankings: [], task2_opinions: [], participant_codes: [], error_logs: [], coders: [], coding_labels: [], codings: [], coding_status: [], coding_consensus: [], coding_consensus_notes: [], coding_round_members: [], ...structuredClone(seed) };
+  const db = { sessions: [], messages: [], events: [], task1_rankings: [], task2_opinions: [], participant_codes: [], error_logs: [], coders: [], coding_labels: [], codings: [], coding_status: [], coding_consensus: [], coding_consensus_notes: [], coding_round_members: [], coding_consensus_history: [], ...structuredClone(seed) };
   const calls = [];
   const openaiCalls = [];
   let idCounter = 1;
@@ -45,7 +45,7 @@ export function createBackend(seed = {}) {
     if (table === "sessions") return { id: `sess-${idCounter++}`, status: "active", created_at: now, ...row };
     if (table === "messages") return { id: idCounter++, created_at: now, ...row };
     if (table === "participant_codes") return { status: "issued", task_code: "TASK_1_DESERT", condition_code: "B_AI_COLLABORATIVE_PREDICTION", task_plan: "1-2", task2_status: "not_started", ...row };
-    if (table === "events" || table === "error_logs" || table === "codings") return { id: idCounter++, created_at: now, ...row };
+    if (table === "events" || table === "error_logs" || table === "codings" || table === "coding_consensus_history") return { id: idCounter++, created_at: now, ...row };
     return { ...row };
   }
 

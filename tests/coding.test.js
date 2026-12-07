@@ -262,12 +262,14 @@ test("consensus: 불일치 메시지만 각 코더의 레이블·근거와 함�
   await bothCompleted();
   const res = await call(coderPOST, { action: "consensus", code: "90000001" }, h1);
   assert.equal(res.status, 200, JSON.stringify(res.body));
-  assert.deepEqual(res.body.items.map((i) => i.messageId), [3, 4]);
+  assert.deepEqual(res.body.items.filter((i) => !i.agreed).map((i) => i.messageId), [3, 4]);
+  assert.deepEqual(res.body.items.map((i) => [i.messageId, i.kind]), [[1, "agreed"], [2, "agreed"], [3, "pending"], [4, "pending"], [6, "agreed"], [7, "agreed"]], "대화 전체가 온다");
   assert.deepEqual(res.body.coders, [{ coderId: "101", name: "코더1" }, { coderId: "202", name: "코더2" }]);
-  const [m3] = res.body.items;
+  const m3 = res.body.items.find((i) => i.messageId === 3);
+  assert.deepEqual(m3.coders[0].spans.map((s) => [s.label_id, s.start_offset, s.end_offset]), [["yielding", 0, 4]], "드래그 범위");
   assert.deepEqual(m3.coders.map((c) => [c.name, c.labels.map((l) => l.labelId)]), [["코더1", ["yielding"]], ["코더2", ["dominant"]]]);
   assert.equal(m3.status, "pending");
-  assert.deepEqual(res.body.progress, { disagreed: 2, decided: 0, pending: 2 });
+  assert.deepEqual(res.body.progress, { disagreed: 2, decided: 0, pending: 2, modified: 0 });
   // 일치한 메시지 1(참가자 · 지배)만 최종 값에 들어감
   assert.equal(res.body.finalScores.participant.dominant, 1);
   assert.equal(res.body.finalScores.participant.yielding, 0);
@@ -292,12 +294,12 @@ test("consensus: 각자 근거는 자기 것만 저장되고, 최종 결정하�
   assert.deepEqual(m3.coders.map((c) => c.rationale), ["제안을 받아들였다", "결정을 주도했다"]);
   assert.equal(m3.status, "decided");
   assert.equal(m3.decision.decidedByName, "코더2");
-  assert.deepEqual(decided.body.progress, { disagreed: 2, decided: 1, pending: 1 });
+  assert.deepEqual(decided.body.progress, { disagreed: 2, decided: 1, pending: 1, modified: 0 });
   assert.equal(decided.body.finalScores.participant.yielding, 1, "합의한 레이블이 최종 값에 반영");
 
   // '해당 없음'(빈 레이블)도 결정할 수 있다
   const none = await call(coderPOST, { action: "saveConsensusDecision", code: "90000001", messageId: 4, labels: [], rationale: "관계 신호 없음" }, h1);
-  assert.deepEqual(none.body.progress, { disagreed: 2, decided: 2, pending: 0 });
+  assert.deepEqual(none.body.progress, { disagreed: 2, decided: 2, pending: 0, modified: 0 });
   assert.equal(none.body.finalScores.ai.friendly, 0);
 
   const after = (await call(coderPOST, { action: "compare", code: "90000001" }, h1)).body.pairs[0].overall;
@@ -424,7 +426,7 @@ test("consensus: 한 메시지에 같은 범주를 여러 문장에 붙이면 �
   for (const h of [h1, h2]) await call(coderPOST, { action: "setComplete", code: "90000001", completed: true }, h);
 
   let res = await call(coderPOST, { action: "consensus", code: "90000001" }, h1);
-  assert.deepEqual(res.body.items.map((i) => [i.messageId, i.countOnly]), [[1, true]], "범주는 같고 개수만 다름");
+  assert.deepEqual(res.body.items.filter((i) => !i.agreed).map((i) => [i.messageId, i.countOnly]), [[1, true]], "범주는 같고 개수만 다름");
   assert.deepEqual(res.body.items[0].coders.map((c) => c.counts), [{ dominant: 2 }, { dominant: 1 }]);
   assert.equal(res.body.items[0].turn, 1);
   assert.equal(res.body.finalScores.participant.yielding, 1);
@@ -512,4 +514,47 @@ test("compare: 신뢰도를 전체 · 과제 1 · 과제 2로 나눠 보고, 요
   assert.deepEqual([summary.body.totals[0].participants, summary.body.totals[0].kappa], [1, t1.body.pairs[0].overall.kappa], "참가자 한 명이면 합계 = 참가자 값");
   const summary2 = await call(coderPOST, { action: "summary", task: "TASK_2_CONFLICT" }, h1);
   assert.deepEqual(summary2.body.results[0].consensus, { disagreed: 0, decided: 0 });
+}));
+
+test("consensus: 두 코더가 일치한 메시지도 최종 값을 고칠 수 있고, 일치→수정 · 불일치→합의가 구분된다", withBackend(seed(), async () => {
+  const { h1, h2 } = await bothCompleted();
+  // 메시지 1: 둘 다 지배 → 일치였지만 논의 후 지배 + 친화로 수정
+  let res = await call(coderPOST, { action: "saveConsensusDecision", code: "90000001", messageId: 1, counts: { dominant: 1, friendly: 1 }, rationale: "논의 후 친화도 있다고 봄" }, h1);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  // 메시지 3: 불일치 → 합의
+  res = await call(coderPOST, { action: "saveConsensusDecision", code: "90000001", messageId: 3, counts: { yielding: 1 }, rationale: "Y1" }, h2);
+  const kinds = Object.fromEntries(res.body.items.map((i) => [i.messageId, i.kind]));
+  assert.deepEqual(kinds, { 1: "modified", 2: "agreed", 3: "resolved", 4: "pending", 6: "agreed", 7: "agreed" });
+  assert.deepEqual(res.body.progress, { disagreed: 2, decided: 1, pending: 1, modified: 1 });
+  assert.equal(res.body.finalScores.participant.friendly, 1, "수정한 값이 최종 점수에 반영");
+  // 결정 취소 → 일치 값으로 돌아감
+  res = await call(coderPOST, { action: "clearConsensusDecision", code: "90000001", messageId: 1 }, h1);
+  const m1 = res.body.items.find((i) => i.messageId === 1);
+  assert.deepEqual([m1.kind, m1.finalCounts], ["agreed", { dominant: 1 }]);
+
+  const exported = await call(adminPOST, { action: "export", codes: ["90000001"] }, await loginAdmin());
+  assert.deepEqual(exported.body.finalCodings.map((r) => r.kind), ["agreed", "agreed", "resolved", "pending", "agreed", "agreed"]);
+}));
+
+test("consensus: 최종 결정을 저장·수정·취소할 때마다 수정 이력이 남는다 (이력 표가 없어도 합의는 동작)", withBackend(seed(), async (backend) => {
+  const { h1, h2 } = await bothCompleted();
+  await call(coderPOST, { action: "saveConsensusDecision", code: "90000001", messageId: 3, counts: { yielding: 1 }, rationale: "Y1" }, h1);
+  await call(coderPOST, { action: "saveConsensusDecision", code: "90000001", messageId: 3, counts: { dominant: 1, yielding: 1 }, rationale: "다시 보니 I도 있음" }, h2);
+  const res = await call(coderPOST, { action: "clearConsensusDecision", code: "90000001", messageId: 3 }, h1);
+  const history = res.body.items.find((i) => i.messageId === 3).history;
+  assert.deepEqual(history.map((h) => [h.action, h.counts, h.previousCounts, h.byName]), [
+    ["save", { yielding: 1 }, null, "코더1"],
+    ["save", { dominant: 1, yielding: 1 }, { yielding: 1 }, "코더2"],
+    ["clear", null, { dominant: 1, yielding: 1 }, "코더1"],
+  ]);
+  assert.equal(history[1].previousRationale, "Y1");
+  assert.equal(backend.db.coding_consensus_history.length, 3);
+
+  const report = await call(adminPOST, { action: "export", codes: ["90000001"] }, await loginAdmin());
+  assert.equal(report.body.finalCodings.find((r) => r.messageId === 3).history.length, 3, "엑셀용 데이터에도 이력");
+
+  backend.db.coding_consensus_history = null; // 마이그레이션 전 상태
+  const saved = await call(coderPOST, { action: "saveConsensusDecision", code: "90000001", messageId: 4, counts: {}, rationale: "해당 없음" }, h2);
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.deepEqual(saved.body.items.find((i) => i.messageId === 4).history, []);
 }));

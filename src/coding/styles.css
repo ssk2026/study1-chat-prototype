@@ -1120,6 +1120,26 @@ body.armed .msg-text *::selection {
 .stepper.on {
   border-color: var(--brand);
 }
+.cw-check {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.cw-check.on {
+  border-color: var(--label-color, var(--brand));
+  background: color-mix(in srgb, var(--label-color, var(--brand)) 14%, #fff);
+}
+.cw-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--label-color, var(--brand));
+  cursor: inherit;
+}
 .cw-copy,
 .cw-foot {
   display: flex;

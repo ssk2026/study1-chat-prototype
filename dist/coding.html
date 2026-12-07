@@ -1130,6 +1130,26 @@ body.armed .msg-text *::selection {
 .stepper.on {
   border-color: var(--brand);
 }
+.cw-check {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.cw-check.on {
+  border-color: var(--label-color, var(--brand));
+  background: color-mix(in srgb, var(--label-color, var(--brand)) 14%, #fff);
+}
+.cw-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--label-color, var(--brand));
+  cursor: inherit;
+}
 .cw-copy,
 .cw-foot {
   display: flex;
@@ -1393,7 +1413,7 @@ body.armed .msg-text *::selection {
       <div id="consensusList">
         <div class="page-head">
           <h1>불일치 합의</h1>
-          <p class="muted">두 코더가 모두 '코딩 완료'한 참가자를 열면 대화 전체가 두 코더의 채팅창으로 나란히 보입니다. 범주별 개수가 다른 메시지(불일치)를 골라 각자 근거를 적고, 논의한 뒤 둘 중 한 사람이 오른쪽 패널에서 최종 개수와 최종 근거를 저장하세요. 이미 일치한 메시지도 논의 후 최종 값을 바꿀 수 있습니다(일치→수정). 저장·수정·취소는 모두 수정 이력에 남습니다. 일치율·kappa는 합의 전 코딩 기준이라 바뀌지 않습니다.</p>
+          <p class="muted">두 코더가 모두 '코딩 완료'한 참가자를 열면 대화 전체가 두 코더의 채팅창으로 나란히 보입니다. 단위는 메시지(프롬프트·응답 하나)이며, 한 메시지에 같은 범주를 여러 번 드래그해도 1번으로 봅니다(여러 범주는 함께 가능). 붙인 범주가 다른 메시지(불일치)를 골라 각자 근거를 적고, 논의한 뒤 둘 중 한 사람이 오른쪽 패널에서 최종 범주와 최종 근거를 저장하세요. 이미 일치한 메시지도 논의 후 최종 값을 바꿀 수 있습니다(일치→수정). 저장·수정·취소는 모두 수정 이력에 남습니다. 일치율·kappa는 합의 전 코딩 기준이라 바뀌지 않습니다.</p>
         </div>
         <div class="table-wrap"><table class="grid"><thead><tr><th>참가자</th><th>코더</th><th>불일치 메시지</th><th>합의 완료</th><th>남음</th><th></th></tr></thead><tbody id="consensusRows"></tbody></table></div>
         <div id="consensusMsg"></div>
@@ -1677,8 +1697,15 @@ body.armed .msg-text *::selection {
   });
 
   function renderScores() {
+    // 메시지 단위: 한 메시지에 같은 레이블을 여러 번 드래그해도 1로 셉니다.
     const counts = { participant: {}, ai: {} };
-    for (const c of state.current.codings) counts[c.speaker][c.label_id] = (counts[c.speaker][c.label_id] ?? 0) + 1;
+    const seen = new Set();
+    for (const c of state.current.codings) {
+      const key = `${c.message_id}|${c.label_id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      counts[c.speaker][c.label_id] = (counts[c.speaker][c.label_id] ?? 0) + 1;
+    }
     const used = new Set(state.current.codings.map((c) => c.label_id));
     const rows = state.labels.filter((l) => l.active || used.has(l.id));
     $("#scoreTable").innerHTML =
@@ -2275,15 +2302,15 @@ body.armed .msg-text *::selection {
   const coderIn = (item, coderId) => item.coders.find((c) => c.coderId === coderId) ?? { coderId, counts: {}, labels: [], spans: [], rationale: "" };
   const LANE_COLORS = ["#2f6fdb", "#8a3ffc"];
   const countsText = (counts) => {
-    const entries = Object.entries(counts ?? {}).filter(([, n]) => n);
-    return entries.length ? entries.map(([id, n]) => `${labelById(id).name} ${n}`).join(", ") : "해당 없음";
+    const ids = Object.entries(counts ?? {}).filter(([, n]) => n).map(([id]) => id);
+    return ids.length ? ids.map((id) => labelById(id).name).join(", ") : "해당 없음";
   };
   function diffText(item) {
     const [a, b] = laneCoders().map((c) => coderIn(item, c.coderId));
     const ids = [...new Set([...Object.keys(a.counts), ...Object.keys(b?.counts ?? {})])];
     return ids
-      .filter((id) => (a.counts[id] ?? 0) !== (b?.counts[id] ?? 0))
-      .map((id) => `${labelById(id).name} ${a.counts[id] ?? 0}:${b?.counts[id] ?? 0}`)
+      .filter((id) => Boolean(a.counts[id]) !== Boolean(b?.counts[id]))
+      .map((id) => `${labelById(id).name} ${a.counts[id] ? "○" : "×"}:${b?.counts[id] ? "○" : "×"}`)
       .join("<br>");
   }
   const whereText = (item) =>
@@ -2306,8 +2333,8 @@ body.armed .msg-text *::selection {
     const tags = coder.labels
       .map((l) => {
         const color = labelById(l.labelId).color;
-        const diff = (other.counts[l.labelId] ?? 0) !== l.count;
-        return `<span class="cw-tag${diff ? " diff" : ""}" style="--label-color:${color}">${esc(labelById(l.labelId).name)} <b>${l.count}</b>${l.boundary ? ` <small>경계</small>` : ""}</span>`;
+        const diff = !other.counts[l.labelId];
+        return `<span class="cw-tag${diff ? " diff" : ""}" style="--label-color:${color}">${esc(labelById(l.labelId).name)}${l.count > 1 ? ` <small class="muted" title="같은 범주를 ${l.count}번 드래그했지만 메시지 단위라 1로 셉니다">드래그 ${l.count}</small>` : ""}${l.boundary ? ` <small>경계</small>` : ""}</span>`;
       })
       .join("");
     return `<div class="cw-lane"><div class="msg ${item.role === "user" ? "user" : "assistant"}"><span class="msg-meta">${meta}</span><div class="msg-text">${highlighted({ id: item.messageId, content: item.content }, coder.spans)}</div>${tags ? `<div class="cw-tags">${tags}</div>` : ""}</div></div>`;
@@ -2316,7 +2343,7 @@ body.armed .msg-text *::selection {
   function stateHtml(item) {
     const k = KIND[item.kind];
     let why = "";
-    if (item.kind === "pending") why = diffText(item) || "개수 차이";
+    if (item.kind === "pending") why = diffText(item) || "범주 다름";
     else if (item.kind === "resolved") why = `최종<br>${esc(countsText(item.decision.counts))}`;
     else if (item.kind === "modified") why = `원래 ${esc(countsText(item.coders[0].counts))}<br>→ ${esc(countsText(item.decision.counts))}`;
     else why = Object.keys(item.coders[0]?.counts ?? {}).length ? esc(countsText(item.coders[0].counts)) : "코딩 없음";
@@ -2391,7 +2418,7 @@ body.armed .msg-text *::selection {
     return `<table class="grid"><thead><tr><th>범주</th><th>참가자</th><th>AI</th></tr></thead><tbody>${used
       .map((l) => `<tr><td><span class="dot" style="--label-color:${l.color}"></span>${esc(l.name)}</td><td class="num">${data.finalScores.participant[l.id] ?? 0}</td><td class="num">${data.finalScores.ai[l.id] ?? 0}</td></tr>`)
       .join("")}</tbody></table>
-      <p class="muted small">메시지마다 범주별 개수를 더한 값입니다. 미합의 메시지(${data.progress.pending}개)는 빠져 있습니다.</p>`;
+      <p class="muted small">그 범주가 붙은 메시지 수입니다(한 메시지에서는 1번만 셈). 미합의 메시지(${data.progress.pending}개)는 빠져 있습니다.</p>`;
   }
 
   function decisionLabels(item) {
@@ -2418,10 +2445,10 @@ body.armed .msg-text *::selection {
     const ctx = prev && prev.taskCode === item.taskCode ? `<div class="cw-ctx">직전 ${prev.role === "user" ? "참가자" : "AI"}: ${esc(prev.content.length > 140 ? `${prev.content.slice(0, 140)}…` : prev.content)}</div>` : "";
     const rows = decisionLabels(item)
       .map((l) => {
-        const vals = coders.map((c) => c.counts[l.id] ?? 0);
+        const vals = coders.map((c) => Boolean(c.counts[l.id]));
         const differ = vals.some((v) => v !== vals[0]);
-        const n = draft.counts[l.id] ?? 0;
-        return `<tr class="${differ ? "differ" : ""}"><td><span class="dot" style="--label-color:${l.color}"></span>${esc(l.name)}</td>${vals.map((v) => `<td class="num">${v}</td>`).join("")}<td><span class="stepper${n ? " on" : ""}"><button type="button" data-step="-1" data-label="${esc(l.id)}"${ro ? " disabled" : ""} aria-label="${esc(l.name)} 줄이기">−</button><span>${n}</span><button type="button" data-step="1" data-label="${esc(l.id)}"${ro ? " disabled" : ""} aria-label="${esc(l.name)} 늘리기">+</button></span></td></tr>`;
+        const on = Boolean(draft.counts[l.id]);
+        return `<tr class="${differ ? "differ" : ""}"><td><span class="dot" style="--label-color:${l.color}"></span>${esc(l.name)}</td>${vals.map((v) => `<td class="num">${v ? "○" : "<span class=\"muted\">–</span>"}</td>`).join("")}<td><label class="cw-check${on ? " on" : ""}" style="--label-color:${l.color}"><input type="checkbox" data-pick="${esc(l.id)}"${on ? " checked" : ""}${ro ? " disabled" : ""} aria-label="${esc(l.name)} 최종 포함" /></label></td></tr>`;
       })
       .join("");
     const notes = coders
@@ -2443,7 +2470,7 @@ body.armed .msg-text *::selection {
     const decided = item.decision
       ? `<p class="muted small">${esc(coderName(item.decision.decidedBy, item.decision.decidedByName))} · ${esc(shortKst(item.decision.decidedAt))} 결정</p>`
       : item.agreed
-        ? `<p class="muted small">두 코더가 일치해 이 값이 그대로 최종 값입니다. 논의 후 바꾸려면 개수를 고치고 근거를 적어 저장하세요.</p>`
+        ? `<p class="muted small">두 코더가 일치해 이 값이 그대로 최종 값입니다. 논의 후 바꾸려면 최종 범주를 고치고 근거를 적어 저장하세요.</p>`
         : "";
     const buttons = ro
       ? ""
@@ -2451,7 +2478,7 @@ body.armed .msg-text *::selection {
     return `${head}<div class="cw-side-body">
       <div class="sec"><h3>${esc(whereText(item))} <span class="pill ${k.cls}">${k.text}</span></h3>${ctx}</div>
       ${ro ? `<p class="muted small">관리자는 보기만 할 수 있습니다. 근거와 최종 결정은 코더가 저장합니다.</p>` : ""}
-      <div class="sec"><h3>범주별 비교와 최종 개수</h3>
+      <div class="sec"><h3>범주별 비교와 최종 범주 (메시지 단위: 있음/없음)</h3>
         <table class="cw-table"><thead><tr><th>범주</th>${lanes.map((c, i) => `<th style="color:${LANE_COLORS[i]}">${esc(coderName(c.coderId, c.name))}</th>`).join("")}<th>최종</th></tr></thead><tbody>${rows}</tbody></table>
         ${ro ? "" : `<div class="cw-copy">${lanes.map((c, i) => `<button class="btn small" type="button" data-copy="${i}">${esc(coderName(c.coderId, c.name))} 값으로</button>`).join("")}</div>`}
       </div>
@@ -2558,14 +2585,12 @@ body.armed .msg-text *::selection {
     }
     const item = data.items.find((i) => i.messageId === cw.selected);
     if (!item) return;
-    const step = e.target.closest("[data-step]");
-    if (step) {
+    const pick = e.target.closest("input[data-pick]");
+    if (pick) {
       const draft = saveDraft();
-      const id = step.dataset.label;
-      const n = Math.min(50, Math.max(0, (draft.counts[id] ?? 0) + Number(step.dataset.step)));
-      if (n) draft.counts[id] = n;
-      else delete draft.counts[id];
-      renderSide();
+      if (pick.checked) draft.counts[pick.dataset.pick] = 1;
+      else delete draft.counts[pick.dataset.pick];
+      pick.closest(".cw-check").classList.toggle("on", pick.checked);
       return;
     }
     const copy = e.target.closest("[data-copy]");

@@ -669,7 +669,8 @@
   async function loadSummary() {
     try {
       const task = $("#compareTask").value;
-      const [{ results, totals = [] }, { participants }] = await Promise.all([api("summary", { task }), api("participants")]);
+      // 'participants'는 모든 대화 메시지를 세느라 무거워서, 안내 문구에 필요한 값은 summary가 함께 돌려줍니다.
+      const { results, totals = [], waiting = [] } = await api("summary", { task });
       $("#compareTaskNote").textContent = `${task ? TASK_NAMES[task] : "과제 1 + 과제 2"}의 메시지만으로 계산합니다. '합계'는 참가자를 모두 합친 칸으로 계산한 값입니다(참가자별 kappa의 평균이 아님).`;
       const totalRows = results.length
         ? totals
@@ -688,7 +689,6 @@
             )
             .join("")
         : `<tr><td colspan="8" class="muted">${task ? "이 과제에서 " : ""}아직 두 코더가 모두 완료한 참가자가 없습니다.</td></tr>`;
-      const waiting = state.role === "coder" ? participants.filter((p) => p.myCompleted && p.completedCount < 2).map((p) => p.code) : [];
       $("#waitingNote").textContent = waiting.length ? `내가 완료했지만 다른 코더가 아직 완료하지 않은 참가자: ${waiting.join(", ")}` : "";
     } catch (error) {
       toast(`일치율을 불러오지 못했습니다: ${error.message}`);

@@ -18,6 +18,7 @@ import {
   saveLabel,
   setComplete,
   updateCoding,
+  waitingForOthers,
 } from "../lib/coding.js";
 import { withErrorLog } from "../lib/error-log.js";
 import { errorResponse, HttpError, json, readJson } from "../lib/http.js";
@@ -109,20 +110,20 @@ async function handle(request) {
       }
       case "saveConsensusDecision": {
         const { coderId } = await requireCoder(request);
-        await saveConsensusDecision(coderId, String(body.code ?? ""), body.messageId, { labels: body.labels, counts: body.counts, rationale: body.rationale });
-        return json({ saved: true, ...(await consensusForCode(String(body.code ?? ""), { role: "coder", coderId })) });
+        const view = await saveConsensusDecision(coderId, String(body.code ?? ""), body.messageId, { labels: body.labels, counts: body.counts, rationale: body.rationale });
+        return json({ saved: true, ...view });
       }
       case "clearConsensusDecision": {
         const { coderId } = await requireCoder(request);
-        await clearConsensusDecision(coderId, String(body.code ?? ""), body.messageId);
-        return json({ saved: true, ...(await consensusForCode(String(body.code ?? ""), { role: "coder", coderId })) });
+        const view = await clearConsensusDecision(coderId, String(body.code ?? ""), body.messageId);
+        return json({ saved: true, ...view });
       }
       case "summary": {
         const viewer = viewerFrom(request);
         if (viewer.role === "coder") await requireCoder(request);
         const task = taskFilter(body.task);
-        const results = await agreementSummary(viewer, task);
-        return json({ task, results, totals: pooledTotals(results) });
+        const [results, waiting] = await Promise.all([agreementSummary(viewer, task), waitingForOthers(viewer)]);
+        return json({ task, results, totals: pooledTotals(results), waiting });
       }
       default:
         throw new HttpError(400, "지원하지 않는 요청입니다.");

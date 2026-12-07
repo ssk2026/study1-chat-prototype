@@ -579,3 +579,23 @@ test("consensus: 최종 결정을 저장·수정·취소할 때마다 수정 이
   assert.equal(saved.status, 200, JSON.stringify(saved.body));
   assert.deepEqual(saved.body.items.find((i) => i.messageId === 4).history, []);
 }));
+
+test("summary: 다른 코더를 기다리는 참가자를 함께 돌려주고, 참가자가 늘어도 DB 요청 수는 그대로다", withBackend(seed(), async () => {
+  const h1 = await loginCoder("101");
+  const h2 = await loginCoder("202");
+  await call(coderPOST, { action: "setComplete", code: "90000001", completed: true }, h1);
+  let res = await call(coderPOST, { action: "summary" }, h1);
+  assert.deepEqual([res.body.results.length, res.body.waiting], [0, ["90000001"]]);
+  await call(coderPOST, { action: "setComplete", code: "90000001", completed: true }, h2);
+
+  const realFetch = globalThis.fetch;
+  let count = 0;
+  globalThis.fetch = (...args) => ((count += 1), realFetch(...args));
+  try {
+    res = await call(coderPOST, { action: "summary" }, h1);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.deepEqual([res.body.results.length, res.body.waiting], [1, []]);
+  assert.ok(count <= 15, `요청 ${count}회`);
+}));

@@ -15,6 +15,7 @@ import {
   taskFilter,
   saveConsensusDecision,
   saveConsensusNote,
+  codingScope,
   finalsForViewer,
   saveLabel,
   setComplete,
@@ -55,7 +56,10 @@ async function handle(request) {
       }
       case "labels":
         viewerFrom(request);
-        return json({ labels: await listLabels() });
+        {
+          const [labels, scope] = await Promise.all([listLabels(), codingScope()]);
+          return json({ labels, scope });
+        }
       case "saveLabel": {
         const viewer = viewerFrom(request);
         if (viewer.role === "coder") await requireCoder(request);

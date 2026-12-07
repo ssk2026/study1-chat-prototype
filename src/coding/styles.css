@@ -1354,3 +1354,8 @@ a.btn {
   text-decoration: none;
   color: inherit;
 }
+
+.who.scope {
+  background: var(--warn-soft);
+  color: var(--warn);
+}

@@ -377,9 +377,30 @@
   /* ---------- 코딩 차수 ---------- */
   const rounds = { data: null };
   const roundName = (n) => `${n}차`;
+  const SCOPE_NAMES = { TASK_1_DESERT: "과제 1만", TASK_2_CONFLICT: "과제 2만", ALL: "과제 1 + 과제 2" };
+  function renderScope(scope) {
+    if (!scope) return;
+    $("#scopeSelect").value = scope;
+    $("#scopeNow").textContent = `지금: ${SCOPE_NAMES[scope] ?? scope}`;
+  }
+  $("#scopeForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const scope = $("#scopeSelect").value;
+    if (!confirm(`코딩 대상을 '${SCOPE_NAMES[scope]}'(으)로 바꿀까요? 코더 화면과 일치율·합의·최종 코딩·차수 결과가 모두 이 과제 기준으로 바뀝니다.`)) return renderScope(rounds.data?.scope);
+    try {
+      const result = await api("setCodingScope", { scope });
+      if (rounds.data) rounds.data.scope = result.scope;
+      renderScope(result.scope);
+      loadRounds();
+      toast(`코딩 대상: ${SCOPE_NAMES[result.scope]}`);
+    } catch (error) {
+      toast(`코딩 대상을 바꾸지 못했습니다: ${error.message}`);
+    }
+  });
   function renderRounds() {
     const data = rounds.data;
     if (!data) return;
+    renderScope(data.scope);
     const existing = data.rounds.map((r) => r.round);
     const next = Math.max(0, ...existing) + 1;
     const keep = Number($("#roundSelect").value) || existing[0] || 1;

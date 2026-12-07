@@ -2,7 +2,7 @@ import { login, requireAdmin } from "../lib/admin-auth.js";
 import { createCodes, listErrors, listParticipants, participantRecords, setPlan, setSurvey } from "../lib/admin-data.js";
 import { errorResponse, HttpError, json, readJson } from "../lib/http.js";
 import { isPlan } from "../lib/plan.js";
-import { codingRounds, codingsForCodes, finalCodingsForCodes, listCoders, listLabels, roundReport, saveCoder, setRoundMembers } from "../lib/coding.js";
+import { codingRounds, codingScope, codingsForCodes, finalCodingsForCodes, listCoders, listLabels, roundReport, saveCoder, setCodingScope, setRoundMembers } from "../lib/coding.js";
 
 const MAX_EXPORT = 500;
 
@@ -50,8 +50,12 @@ export async function POST(request) {
       case "saveCoder":
         await saveCoder(body.coder ?? {});
         return json({ saved: true, coders: await listCoders() });
-      case "codingRounds":
-        return json(await codingRounds());
+      case "codingRounds": {
+        const [data, scope] = await Promise.all([codingRounds(), codingScope()]);
+        return json({ ...data, scope });
+      }
+      case "setCodingScope":
+        return json({ scope: await setCodingScope(body.scope) });
       case "setRoundMembers": {
         const result = await setRoundMembers(body.round, { add: body.add, remove: body.remove });
         return json({ ...result, ...(await codingRounds()) });

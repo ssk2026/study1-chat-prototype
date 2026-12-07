@@ -1369,6 +1369,10 @@ a.btn {
   background: var(--warn-soft);
   color: var(--warn);
 }
+
+#resetBtn {
+  margin-top: 8px;
+}
   </style>
 </head>
 <body>
@@ -1436,6 +1440,7 @@ a.btn {
         </section>
         <section class="panel complete-panel">
           <button class="btn primary wide" id="completeBtn" type="button" disabled>이 참가자 코딩 완료</button>
+          <button class="btn danger wide" id="resetBtn" type="button" disabled>이 참가자 코딩 초기화</button>
           <p class="hint" id="completeHint">완료하면 다른 코더도 완료했을 때 일치율을 비교할 수 있습니다.</p>
         </section>
       </aside>
@@ -1791,6 +1796,7 @@ a.btn {
     button.disabled = false;
     button.textContent = locked ? "완료 취소 (다시 수정하기)" : "이 참가자 코딩 완료";
     button.classList.toggle("primary", !locked);
+    $("#resetBtn").disabled = !cur.codings.length && !locked;
     $("#completeHint").textContent = locked
       ? `${shortKst(cur.completedAt)}에 완료했습니다. 다른 코더도 완료하면 '일치율 비교'에서 볼 수 있습니다.`
       : "완료하면 다른 코더도 완료했을 때 일치율을 비교할 수 있습니다. 완료 후에는 취소하기 전까지 수정할 수 없습니다.";
@@ -2104,6 +2110,25 @@ a.btn {
       await refreshCurrent();
     } catch (error) {
       toast(error.message);
+    }
+  });
+
+  // 이 참가자에서 내 코딩만 모두 지웁니다(완료했으면 완료도 취소). 한 번 더 확인합니다.
+  $("#resetBtn").addEventListener("click", async () => {
+    const cur = state.current;
+    if (!cur) return;
+    const detail = `참가자 ${cur.code}에서 내가 한 코딩 ${cur.codings.length}개가 모두 삭제됩니다${cur.completedAt ? "(코딩 완료도 취소됩니다)" : ""}. 되돌릴 수 없습니다.\n다른 코더의 코딩과 다른 참가자는 그대로입니다.`;
+    if (!confirm(`정말 초기화하시겠습니까?\n\n${detail}`)) return;
+    const button = $("#resetBtn");
+    button.disabled = true;
+    try {
+      const { deleted } = await api("resetCodings", { code: cur.code });
+      state.focusCoding = null;
+      toast(`${cur.code} 코딩을 초기화했습니다 (${deleted}개 삭제).`);
+      await refreshCurrent();
+    } catch (error) {
+      button.disabled = false;
+      toast(`초기화하지 못했습니다: ${error.message}`);
     }
   });
 

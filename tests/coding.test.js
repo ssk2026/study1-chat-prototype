@@ -681,3 +681,21 @@ test("task scope: 예전 완료 기록(범위 없음)은 두 과제 모두 완�
   await call(adminPOST, { action: "setCodingScope", scope: "TASK_2_CONFLICT" }, await loginAdmin());
   assert.ok((await call(coderPOST, { action: "conversation", code: "90000001" }, h1)).body.completedAt, "과제 2에서는 여전히 완료");
 }));
+
+test("coder: 코딩 초기화는 이 참가자에서 내 코딩(코딩 대상 과제)만 지우고 완료도 취소한다", withBackend(seed(), async (backend) => {
+  const h1 = await loginCoder("101");
+  const h2 = await loginCoder("202");
+  await code(h1, 1, "dominant", 0, 8);
+  await code(h1, 3, "yielding", 0, 4);
+  await call(coderPOST, { action: "addCoding", code: "90000002", messageId: 9, labelId: "hostile", start: 0, end: 2 }, h1);
+  await code(h2, 1, "dominant", 0, 8);
+  await call(coderPOST, { action: "setComplete", code: "90000001", completed: true }, h1);
+  const res = await call(coderPOST, { action: "resetCodings", code: "90000001" }, h1);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.deleted, 2);
+  const left = backend.db.codings.map((c) => [c.coder_id, c.participant_code]);
+  assert.deepEqual(left, [["101", "90000002"], ["202", "90000001"]], "다른 참가자·다른 코더 코딩은 그대로");
+  const conv = await call(coderPOST, { action: "conversation", code: "90000001" }, h1);
+  assert.deepEqual([conv.body.codings.length, conv.body.completedAt], [0, null], "완료도 취소");
+  assert.equal((await call(coderPOST, { action: "resetCodings", code: "90000001" }, await loginAdmin())).status, 403, "관리자는 못 함");
+}));

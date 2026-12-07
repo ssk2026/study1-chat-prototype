@@ -112,11 +112,28 @@
     $("#logoutBtn").textContent = role === "admin" ? "관리자 페이지로" : "나가기";
     $$('.tabs a[data-view="code"], .tabs a[data-view="review"]').forEach((a) => (a.hidden = role === "admin"));
     try {
-      state.labels = (await api("labels")).labels;
+      const { labels, scope } = await api("labels");
+      state.labels = labels;
+      applyScope(scope);
     } catch (error) {
       toast(error.message);
     }
     route();
+  }
+
+  // 코딩 대상 과제(관리자 설정): 상단에 표시하고, 과제가 하나면 과제 필터를 숨깁니다.
+  const SCOPE_NAMES = { TASK_1_DESERT: "과제 1만", TASK_2_CONFLICT: "과제 2만", ALL: "과제 1 + 과제 2" };
+  function applyScope(scope = "TASK_1_DESERT") {
+    state.scope = scope;
+    const badge = $("#scopeBadge");
+    badge.hidden = false;
+    badge.textContent = `코딩 대상: ${SCOPE_NAMES[scope] ?? scope}`;
+    const single = scope !== "ALL";
+    for (const id of ["#compareTask", "#finalsTask"]) {
+      const select = $(id);
+      select.value = "";
+      select.closest(".field").hidden = single;
+    }
   }
 
   /* ---------------- 화면 전환 ---------------- */
@@ -686,7 +703,7 @@
       const task = $("#compareTask").value;
       // 'participants'는 모든 대화 메시지를 세느라 무거워서, 안내 문구에 필요한 값은 summary가 함께 돌려줍니다.
       const { results, totals = [], waiting = [] } = await api("summary", { task });
-      $("#compareTaskNote").textContent = `${task ? TASK_NAMES[task] : "과제 1 + 과제 2"}의 메시지만으로 계산합니다. '합계'는 참가자를 모두 합친 칸으로 계산한 값입니다(참가자별 kappa의 평균이 아님).`;
+      $("#compareTaskNote").textContent = `${task ? TASK_NAMES[task] : state.scope && state.scope !== "ALL" ? TASK_NAMES[state.scope] : "과제 1 + 과제 2"}의 메시지만으로 계산합니다. '합계'는 참가자를 모두 합친 칸으로 계산한 값입니다(참가자별 kappa의 평균이 아님).`;
       const totalRows = results.length
         ? totals
             .map(

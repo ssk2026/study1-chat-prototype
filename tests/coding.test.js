@@ -35,6 +35,8 @@ function seed(extra = {}) {
       msg(9, SX, "user", "다른 참가자 메시지", "x1", "2026-11-22T00:00:01Z"),
       msg(10, SX, "assistant", "다른 참가자 응답", "x1", "2026-11-22T00:00:02Z"),
     ],
+    // 기존 테스트는 두 과제를 모두 코딩하는 설정으로 돌립니다. 기본(과제 1만)은 'task scope' 테스트에서 확인합니다.
+    coding_settings: [{ key: "task_scope", value: "ALL" }],
     ...extra,
   };
 }
@@ -623,4 +625,59 @@ test("finals: 최종 코딩 탭은 메시지별 최종 값·상태·근거를 �
   assert.equal(admin.body.codes.length, 1);
   await call(coderPOST, { action: "setComplete", code: "90000001", completed: false }, h1);
   assert.deepEqual((await call(coderPOST, { action: "finals" }, h1)).body.rows, [], "완료를 취소하면 안 보임");
+}));
+
+test("task scope: 기본은 과제 1만 — 코딩 화면·코딩 추가·비교·합의·최종 코딩이 과제 2를 빼고, 관리자가 바꿀 수 있다", withBackend(seed({ coding_settings: [] }), async (backend) => {
+  const h1 = await loginCoder("101");
+  const h2 = await loginCoder("202");
+  assert.equal((await call(coderPOST, { action: "labels" }, h1)).body.scope, "TASK_1_DESERT", "설정이 없으면 과제 1");
+  const conv = await call(coderPOST, { action: "conversation", code: "90000001" }, h1);
+  assert.deepEqual([...new Set(conv.body.messages.map((m) => m.task_code))], ["TASK_1_DESERT"]);
+  assert.equal((await code(h1, 7, "hostile", 0, 4)).status, 404, "과제 2 메시지는 코딩할 수 없음");
+  const list = (await call(coderPOST, { action: "participants" }, h1)).body.participants;
+  assert.deepEqual(list.find((p) => p.code === "90000001").exchanges, { task1: 2, task2: 0 });
+
+  await code(h1, 1, "dominant", 0, 8);
+  await code(h2, 1, "dominant", 0, 8);
+  backend.db.codings.push({ id: 999, coder_id: "101", participant_code: "90000001", task_code: "TASK_2_CONFLICT", session_id: S2, message_id: 7, speaker: "ai", label_id: "hostile", quote: "그건", start_offset: 0, end_offset: 2, memo: "", boundary: false, created_at: "2026-11-01T00:00:00Z" });
+  for (const h of [h1, h2]) await call(coderPOST, { action: "setComplete", code: "90000001", completed: true }, h);
+  assert.deepEqual(backend.db.coding_status.map((s) => s.scope), ["TASK_1_DESERT", "TASK_1_DESERT"], "완료는 과제 범위와 함께 기록");
+
+  const cmp = await call(coderPOST, { action: "compare", code: "90000001" }, h1);
+  assert.equal(cmp.body.pairs[0].overall.agreement, 1, "과제 2의 코딩은 비교에서 빠짐");
+  const cons = await call(coderPOST, { action: "consensus", code: "90000001" }, h1);
+  assert.ok(cons.body.items.every((i) => i.taskCode === "TASK_1_DESERT"));
+  const finals = await call(coderPOST, { action: "finals" }, h1);
+  assert.ok(finals.body.rows.every((r) => r.taskCode === "TASK_1_DESERT"));
+  assert.equal((await call(coderPOST, { action: "myCodings" }, h1)).body.codings.length, 1, "내 코딩 검토에서도 과제 2는 빠짐");
+
+  // 관리자가 과제 2로 바꾸면: 과제 2 메시지만 보이고, 과제 1에서 한 완료는 과제 2 완료가 아님
+  const admin = await loginAdmin();
+  assert.equal((await call(adminPOST, { action: "setCodingScope", scope: "nope" }, admin)).status, 400);
+  assert.equal((await call(adminPOST, { action: "setCodingScope", scope: "TASK_2_CONFLICT" }, admin)).body.scope, "TASK_2_CONFLICT");
+  assert.equal((await call(adminPOST, { action: "codingRounds" }, admin)).body.scope, "TASK_2_CONFLICT");
+  const conv2 = await call(coderPOST, { action: "conversation", code: "90000001" }, h1);
+  assert.deepEqual([conv2.body.completedAt, [...new Set(conv2.body.messages.map((m) => m.task_code))]], [null, ["TASK_2_CONFLICT"]]);
+  assert.deepEqual((await call(coderPOST, { action: "summary" }, h1)).body.results, [], "과제 2는 아직 아무도 완료 안 함");
+  assert.equal((await code(h1, 1, "dominant", 0, 8)).status, 404, "과제 1 메시지는 이제 코딩할 수 없음");
+
+  // 다시 과제 1로: 과제 1 완료는 그대로
+  await call(adminPOST, { action: "setCodingScope", scope: "TASK_1_DESERT" }, admin);
+  assert.equal((await call(coderPOST, { action: "summary" }, h1)).body.results.length, 1);
+}));
+
+test("task scope: 예전 완료 기록(범위 없음)은 두 과제 모두 완료로 보고, 과제 1에서 완료 취소해도 과제 2 완료는 남는다", withBackend(seed({ coding_settings: [] }), async (backend) => {
+  backend.db.coding_status.push(
+    // 마이그레이션이 기존 기록에 넣는 값
+    { coder_id: "101", participant_code: "90000001", scope: "ALL", completed_at: "2026-11-01T00:00:00Z" },
+    { coder_id: "202", participant_code: "90000001", scope: "ALL", completed_at: "2026-11-01T00:00:00Z" },
+  );
+  const h1 = await loginCoder("101");
+  assert.equal((await call(coderPOST, { action: "summary" }, h1)).body.results.length, 1, "과제 1 범위에서도 완료");
+  await call(coderPOST, { action: "setComplete", code: "90000001", completed: false }, h1);
+  assert.equal((await call(coderPOST, { action: "summary" }, h1)).body.results.length, 0);
+  const mine = backend.db.coding_status.filter((s) => s.coder_id === "101");
+  assert.deepEqual(mine.filter((s) => s.completed_at).map((s) => s.scope), ["TASK_2_CONFLICT"], "과제 2 완료는 남김");
+  await call(adminPOST, { action: "setCodingScope", scope: "TASK_2_CONFLICT" }, await loginAdmin());
+  assert.ok((await call(coderPOST, { action: "conversation", code: "90000001" }, h1)).body.completedAt, "과제 2에서는 여전히 완료");
 }));

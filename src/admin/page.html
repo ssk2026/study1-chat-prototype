@@ -140,6 +140,16 @@
         <div class="table-wrap inner"><table class="grid compact"><thead><tr><th>코더 번호</th><th>이름</th><th>상태</th><th>등록</th><th></th></tr></thead><tbody id="coderRows"></tbody></table></div>
       </section>
 
+      <section class="tab-view panel-block" data-view="coding" id="scopePanel" hidden>
+        <h2 class="tab-title">코딩 대상 과제</h2>
+        <p class="muted small">코더의 코딩 화면, 일치율 비교, 불일치 합의, 최종 코딩, 차수 결과 엑셀이 모두 여기서 고른 과제의 메시지만 씁니다. 기본은 <strong>과제 1만</strong>입니다. 바꿔도 이미 한 코딩·합의는 지워지지 않고, 다시 돌리면 그대로 보입니다. 코딩 완료는 과제 범위마다 따로 기록됩니다(과제 1에서 완료한 참가자도 과제 2로 바꾸면 과제 2를 다시 완료해야 합니다).</p>
+        <form class="create-form" id="scopeForm">
+          <label class="field inline"><span>코딩 대상</span><select id="scopeSelect"><option value="TASK_1_DESERT">과제 1 · 사막 생존만 (기본)</option><option value="TASK_2_CONFLICT">과제 2 · 자율주행 딜레마만</option><option value="ALL">과제 1 + 과제 2</option></select></label>
+          <button class="btn" type="submit">저장</button>
+          <span class="muted small" id="scopeNow"></span>
+        </form>
+      </section>
+
       <section class="tab-view panel-block" data-view="coding" id="roundPanel" hidden>
         <h2 class="tab-title">코딩 차수</h2>
         <p class="muted small">참가자를 1차·2차로 나눠 코딩합니다. 예를 들어 1차에서 5명을 코딩하고, 1차 신뢰도와 불일치 항목을 보며 코딩 매뉴얼과 기준을 합의한 뒤 2차에서 나머지를 코딩합니다. <strong>차수를 하나라도 정하면 코더의 '코딩' 화면에는 차수에 넣은 참가자만 보이고, 나머지 참가자의 대화는 열 수 없습니다.</strong> 그래서 2차 참가자는 1차 합의가 끝난 뒤에 넣으세요. 차수에서 빼거나 옮겨도 이미 한 코딩과 합의는 그대로 남습니다.</p>

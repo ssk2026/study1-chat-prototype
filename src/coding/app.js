@@ -121,7 +121,10 @@
 
   /* ---------------- 화면 전환 ---------------- */
   function route() {
-    let view = (location.hash || "").slice(1) || (state.role === "admin" ? "compare" : "code");
+    // #consensus/12345678 처럼 열어 둔 참가자를 주소에 남겨, 새로고침해도 합의 화면이 그대로 열립니다.
+    const [hashView, hashCode] = (location.hash || "").slice(1).split("/");
+    let view = hashView || (state.role === "admin" ? "compare" : "code");
+    if (view === "consensus" && /^\d{8}$/.test(hashCode ?? "") && state.consensus?.code !== hashCode) state.openConsensus = hashCode;
     if (state.role === "admin" && (view === "code" || view === "review")) view = "compare";
     if (!["code", "review", "codebook", "compare", "consensus"].includes(view)) view = "code";
     $$(".view").forEach((v) => (v.hidden = v.id !== `view-${view}`));
@@ -830,22 +833,33 @@
 
   function closeConsensus() {
     state.consensus = null;
+    if (location.hash.startsWith("#consensus/")) history.replaceState(null, "", "#consensus");
     $("#view-consensus").classList.remove("working");
     $("#consensusWork").hidden = true;
     $("#consensusList").hidden = false;
     loadConsensusList();
   }
 
-  async function showConsensus(code) {
+  // 오류·안내는 표 아래에만 두면 목록이 길 때 보이지 않으므로 알림으로도 띄우고 그 자리로 스크롤합니다.
+  function consensusNotice(html, text) {
     const msg = $("#consensusMsg");
-    msg.innerHTML = `<p class="muted">불러오는 중…</p>`;
+    msg.innerHTML = html;
+    toast(text);
+    msg.scrollIntoView({ block: "nearest" });
+  }
+  async function showConsensus(code) {
+    const button = $(`button[data-consensus="${code}"]`);
+    if (button) {
+      button.disabled = true;
+      button.textContent = "불러오는 중…";
+    }
+    $("#consensusMsg").innerHTML = "";
     try {
       const data = await api("consensus", { code });
       if (!data.ready) {
-        msg.innerHTML = `<p class="muted">${esc(data.code)}: ${esc(data.message)}</p>`;
+        consensusNotice(`<p class="muted">${esc(data.code)}: ${esc(data.message)}</p>`, `${data.code}: ${data.message}`);
         return;
       }
-      msg.innerHTML = "";
       state.labels = data.labels;
       state.consensus = data;
       cw.view = "all";
@@ -858,8 +872,14 @@
       $("#view-consensus").classList.add("working");
       renderConsensus();
       scrollToSelected("center");
+      if (location.hash !== `#consensus/${data.code}`) history.replaceState(null, "", `#consensus/${data.code}`);
     } catch (error) {
-      msg.innerHTML = `<p class="form-error">${esc(error.message)}</p>`;
+      consensusNotice(`<p class="form-error">${esc(code)} 합의 화면을 열지 못했습니다: ${esc(error.message)}</p>`, `합의 화면을 열지 못했습니다: ${error.message}`);
+    } finally {
+      if (button) {
+        button.disabled = false;
+        button.textContent = "열기";
+      }
     }
   }
 

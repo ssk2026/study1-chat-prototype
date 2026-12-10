@@ -1747,7 +1747,7 @@ a.btn.primary {
       { 항목: "만든 시각", 값: kst(data.generatedAt) },
       { 항목: "", 값: "" },
       { 항목: "신뢰도 계산", 값: "메시지 × 범주 칸마다 '이 메시지에 이 범주가 있는가'를 비교합니다(같은 범주를 여러 번 드래그해도 1번). 차수 전체 값은 두 코더가 모두 완료한 참가자의 칸을 모두 합쳐 계산합니다. 합의 전 각자의 코딩 기준입니다." },
-      { 항목: "의견 탐색/질문", 값: "순종 코딩 중 상대의 의견·판단 근거를 묻는 질문은 '의견 탐색/질문'으로 따로 표시합니다. '순종(의견탐색 제외)'은 한 메시지의 순종이 모두 의견탐색이면 그 메시지의 순종을 0으로 본 값이고, 일반 순종이 하나라도 있으면 1입니다. 신뢰도에서는 '순종 · 의견탐색 제외' 행으로 따로 나오며 전체 일치율·kappa에는 들어가지 않습니다." },
+      { 항목: "의견 탐색/질문", 값: "순종 코딩 중 상대의 의견·판단 근거를 묻는 질문은 '의견 탐색/질문'으로 따로 표시합니다. '순종(의견탐색 제외)'은 한 메시지의 순종이 모두 의견탐색이면 그 메시지의 순종을 0으로 본 값이고, 일반 순종이 하나라도 있으면 1입니다. 의견탐색 표시는 불일치 계산에 넣지 않습니다(두 코더 모두 순종이면 일치). 일치한 메시지는 두 코더가 모두 의견탐색으로 표시했을 때만 의견탐색으로 보고, 합의 화면에서 바꿀 수 있습니다. 신뢰도에서는 '순종 · 의견탐색 제외' 행으로 따로 나오며 전체 일치율·kappa에는 들어가지 않습니다." },
       { 항목: "과제 구분", 값: "신뢰도 시트는 '과제' 열로 전체(과제 1 + 과제 2) · 과제 1 · 과제 2를 나눕니다. 머리글의 ▼(자동 필터)로 하나만 골라 보세요." },
       { 항목: "최종 값", 값: "메시지(프롬프트·응답 하나) 단위의 범주 0/1입니다. 한 메시지에 같은 범주를 여러 번 드래그해도 1이고, 여러 범주는 함께 1일 수 있습니다. 두 코더의 범주 구성이 같으면 그 값, 다르면 합의한 값이며, 미합의는 빈칸입니다. 최종 점수는 범주가 붙은 메시지 수입니다. '턴별 코딩'은 참가자 발화와 그에 대한 AI 응답을 한 행으로 묶었습니다(턴 0 = AI 첫 메시지)." },
     ];
@@ -1835,14 +1835,13 @@ a.btn.primary {
         row[`코더${n} 경계`] = c ? c.labels.filter((l) => l.boundary).map((l) => labelName(l.labelId)).join(", ") : "";
       }
       row.상태 = codingStatus(d);
-      row.불일치이유 = d.disagreeReason === "inquiry" ? "순종의 의견탐색 여부만 다름" : d.disagreeReason === "labels" ? "범주 다름" : "";
       row.최종범주 = d.decision ? countText(d.decision.counts, labelName, d.decision.inquiryOnly) : "";
       row.최종근거 = d.decision?.rationale ?? "";
       row.결정한코더 = d.decision ? coderLabel(d.decision.decidedBy, d.decision.decidedByName) : "";
       row.결정시각 = d.decision ? kst(d.decision.decidedAt) : "";
       return row;
     });
-    appendSheet(XLSX, book, disagreements, "불일치 항목", [12, 18, 6, 8, 10, 60, ...Array.from({ length: maxCoders }, () => [10, 16, 40, 40, 30, 12]).flat(), 8, 22, 18, 40, 12, 18], "불일치 메시지가 없습니다.");
+    appendSheet(XLSX, book, disagreements, "불일치 항목", [12, 18, 6, 8, 10, 60, ...Array.from({ length: maxCoders }, () => [10, 16, 40, 40, 30, 12]).flat(), 8, 18, 40, 12, 18], "불일치 메시지가 없습니다.");
 
     const finals = finalCodingRows(data.finalCodings, data.labels);
     appendSheet(XLSX, book, finals.rows, "최종 코딩", finals.widths, "두 코더가 모두 완료한 참가자가 없습니다.");

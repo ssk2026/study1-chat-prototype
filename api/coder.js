@@ -1,3 +1,4 @@
+import { INQUIRY_LABEL } from "../lib/agreement.js";
 import { issueToken, readToken } from "../lib/admin-auth.js";
 import {
   addCoding,
@@ -59,7 +60,8 @@ async function handle(request) {
         viewerFrom(request);
         {
           const [labels, scope] = await Promise.all([listLabels(), codingScope()]);
-          return json({ labels, scope });
+          // inquiryLabel: '의견 탐색/질문' 표시를 붙일 수 있는 범주
+          return json({ labels, scope, inquiryLabel: INQUIRY_LABEL });
         }
       case "saveLabel": {
         const viewer = viewerFrom(request);
@@ -125,7 +127,7 @@ async function handle(request) {
       }
       case "saveConsensusDecision": {
         const { coderId } = await requireCoder(request);
-        const view = await saveConsensusDecision(coderId, String(body.code ?? ""), body.messageId, { labels: body.labels, counts: body.counts, rationale: body.rationale });
+        const view = await saveConsensusDecision(coderId, String(body.code ?? ""), body.messageId, { labels: body.labels, counts: body.counts, inquiryOnly: body.inquiryOnly, rationale: body.rationale });
         return json({ saved: true, ...view });
       }
       case "clearConsensusDecision": {

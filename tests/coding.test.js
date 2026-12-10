@@ -699,3 +699,75 @@ test("coder: 코딩 초기화는 이 참가자에서 내 코딩(코딩 대상 �
   assert.deepEqual([conv.body.codings.length, conv.body.completedAt], [0, null], "완료도 취소");
   assert.equal((await call(coderPOST, { action: "resetCodings", code: "90000001" }, await loginAdmin())).status, 403, "관리자는 못 함");
 }));
+
+/* ---------------- 의견 탐색/질문 표시 ---------------- */
+test("inquiry: 순종 코딩에만 '의견 탐색/질문'을 표시할 수 있고, 다른 범주로 바꾸면 표시가 떨어진다", withBackend(seed(), async (backend) => {
+  const h = await loginCoder("101");
+  const y = (await code(h, 3, "yielding", 0, 4)).body.coding;
+  const d = (await code(h, 1, "dominant", 0, 4)).body.coding;
+  assert.equal((await call(coderPOST, { action: "updateCoding", id: y.id, inquiry: true }, h)).status, 200);
+  assert.equal(backend.db.codings.find((c) => c.id === y.id).inquiry, true);
+  assert.equal((await call(coderPOST, { action: "updateCoding", id: d.id, inquiry: true }, h)).status, 400, "순종이 아니면 막힘");
+  await call(coderPOST, { action: "updateCoding", id: y.id, labelId: "friendly" }, h);
+  assert.equal(backend.db.codings.find((c) => c.id === y.id).inquiry, false, "순종이 아니게 되면 표시 해제");
+  const labels = await call(coderPOST, { action: "labels" }, h);
+  assert.equal(labels.body.inquiryLabel, "yielding");
+}));
+
+test("inquiry: 순종은 같고 의견탐색 여부만 다르면 합의로 가고, 최종값·의견탐색 제외 값·B 신뢰도가 따로 나온다", withBackend(seed(), async (backend) => {
+  const admin = await loginAdmin();
+  await call(adminPOST, { action: "setRoundMembers", round: 1, add: ["90000001"] }, admin);
+  const h1 = await loginCoder("101");
+  const h2 = await loginCoder("202");
+  // 메시지 3: 둘 다 순종, 101은 두 드래그 모두 의견탐색 / 202는 일반 순종 → 의견탐색 불일치
+  const a1 = (await code(h1, 3, "yielding", 0, 4)).body.coding;
+  const a2 = (await code(h1, 3, "yielding", 5, 8)).body.coding;
+  await code(h2, 3, "yielding", 0, 4);
+  // 메시지 1: 둘 다 순종 + 의견탐색 → 일치 (B에서는 둘 다 순종 0)
+  const b1 = (await code(h1, 1, "yielding", 0, 4)).body.coding;
+  const b2 = (await code(h2, 1, "yielding", 0, 4)).body.coding;
+  for (const [h, id] of [[h1, a1.id], [h1, a2.id], [h1, b1.id], [h2, b2.id]]) {
+    assert.equal((await call(coderPOST, { action: "updateCoding", id, inquiry: true }, h)).status, 200);
+  }
+  for (const h of [h1, h2]) await call(coderPOST, { action: "setComplete", code: "90000001", completed: true }, h);
+
+  let res = await call(coderPOST, { action: "consensus", code: "90000001" }, h1);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const m3 = res.body.items.find((i) => i.messageId === 3);
+  assert.deepEqual([m3.agreed, m3.disagreeReason, m3.coders.map((c) => c.inquiryOnly)], [false, "inquiry", [true, false]]);
+  assert.equal(m3.coders[0].labels[0].inquiry, 2);
+  const m1 = res.body.items.find((i) => i.messageId === 1);
+  assert.deepEqual([m1.agreed, m1.finalInquiryOnly, m1.finalCounts, m1.finalCountsExInquiry], [true, true, { yielding: 1 }, {}]);
+
+  // 요약의 불일치 수에도 반영
+  const summary = await call(coderPOST, { action: "summary" }, h1);
+  assert.equal(summary.body.results.find((r) => r.coderA)?.consensus.disagreed, 1);
+
+  // 합의: 순종 + 의견탐색만으로 결정
+  res = await call(coderPOST, { action: "saveConsensusDecision", code: "90000001", messageId: 3, counts: { yielding: 1 }, inquiryOnly: true, rationale: "판단 근거를 묻는 질문" }, h2);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(backend.db.coding_consensus.find((d) => Number(d.message_id) === 3).final_labels, ["yielding", "yielding#inquiry"]);
+  const r3 = res.body.items.find((i) => i.messageId === 3);
+  assert.deepEqual([r3.kind, r3.decision.inquiryOnly, r3.decision.counts, r3.finalCountsExInquiry], ["resolved", true, { yielding: 1 }, {}]);
+  assert.deepEqual([res.body.finalScores.participant.yielding, res.body.finalScores.participant["yielding#ex"]], [2, 0]);
+
+  // 일치였던 메시지 1을 '일반 순종'으로 고치면 수정
+  res = await call(coderPOST, { action: "saveConsensusDecision", code: "90000001", messageId: 1, counts: { yielding: 1 }, inquiryOnly: false, rationale: "지시를 따르는 말" }, h1);
+  const r1 = res.body.items.find((i) => i.messageId === 1);
+  assert.deepEqual([r1.kind, r1.finalCountsExInquiry], ["modified", { yielding: 1 }]);
+  assert.deepEqual(r1.history[0].inquiryOnly, false);
+
+  const finals = await call(coderPOST, { action: "finals" }, h1);
+  const f3 = finals.body.rows.find((r) => r.messageId === 3);
+  assert.deepEqual([f3.finalInquiryOnly, f3.finalCountsExInquiry, f3.coders.map((c) => c.inquiryOnly)], [true, {}, [true, false]]);
+
+  // 신뢰도: A(순종)는 메시지 1·3 모두 일치, B(의견탐색 제외)는 202만 메시지 3에 순종 → 불일치 1
+  const report = (await call(adminPOST, { action: "roundReport", round: 1 }, admin)).body;
+  const all = report.reliability[0];
+  assert.equal(all.perLabel.find((l) => l.labelId === "yielding").both, 2);
+  const ex = all.perLabelExtra.find((l) => l.labelId === "yielding#ex");
+  assert.deepEqual([ex.both, ex.aOnly, ex.bOnly], [0, 0, 1]);
+  assert.equal(all.perLabel.some((l) => l.labelId === "yielding#ex"), false, "전체 일치율에는 넣지 않음");
+  const compare = (await call(coderPOST, { action: "compare", code: "90000001" }, h1)).body.pairs[0];
+  assert.equal(compare.perLabelExtra[0].bOnly, 1);
+}));

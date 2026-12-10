@@ -714,12 +714,12 @@ test("inquiry: 순종 코딩에만 '의견 탐색/질문'을 표시할 수 있�
   assert.equal(labels.body.inquiryLabel, "yielding");
 }));
 
-test("inquiry: 순종은 같고 의견탐색 여부만 다르면 합의로 가고, 최종값·의견탐색 제외 값·B 신뢰도가 따로 나온다", withBackend(seed(), async (backend) => {
+test("inquiry: 의견탐색 여부는 불일치에 넣지 않고(둘 다 모두 표시해야 의견탐색), 합의 화면에서 바꿀 수 있으며 B 신뢰도가 따로 나온다", withBackend(seed(), async (backend) => {
   const admin = await loginAdmin();
   await call(adminPOST, { action: "setRoundMembers", round: 1, add: ["90000001"] }, admin);
   const h1 = await loginCoder("101");
   const h2 = await loginCoder("202");
-  // 메시지 3: 둘 다 순종, 101은 두 드래그 모두 의견탐색 / 202는 일반 순종 → 의견탐색 불일치
+  // 메시지 3: 둘 다 순종, 101은 두 드래그 모두 의견탐색 / 202는 일반 순종 → 일치 (의견탐색은 불일치 계산에서 뺌)
   const a1 = (await code(h1, 3, "yielding", 0, 4)).body.coding;
   const a2 = (await code(h1, 3, "yielding", 5, 8)).body.coding;
   await code(h2, 3, "yielding", 0, 4);
@@ -734,21 +734,22 @@ test("inquiry: 순종은 같고 의견탐색 여부만 다르면 합의로 가�
   let res = await call(coderPOST, { action: "consensus", code: "90000001" }, h1);
   assert.equal(res.status, 200, JSON.stringify(res.body));
   const m3 = res.body.items.find((i) => i.messageId === 3);
-  assert.deepEqual([m3.agreed, m3.disagreeReason, m3.coders.map((c) => c.inquiryOnly)], [false, "inquiry", [true, false]]);
+  assert.deepEqual([m3.agreed, m3.kind, m3.inquiryDiffers, m3.coders.map((c) => c.inquiryOnly)], [true, "agreed", true, [true, false]]);
+  assert.deepEqual([m3.finalInquiryOnly, m3.finalCountsExInquiry], [false, { yielding: 1 }], "한 명만 의견탐색이면 일반 순종");
   assert.equal(m3.coders[0].labels[0].inquiry, 2);
   const m1 = res.body.items.find((i) => i.messageId === 1);
   assert.deepEqual([m1.agreed, m1.finalInquiryOnly, m1.finalCounts, m1.finalCountsExInquiry], [true, true, { yielding: 1 }, {}]);
 
-  // 요약의 불일치 수에도 반영
+  // 요약의 불일치 수에도 넣지 않음
   const summary = await call(coderPOST, { action: "summary" }, h1);
-  assert.equal(summary.body.results.find((r) => r.coderA)?.consensus.disagreed, 1);
+  assert.equal(summary.body.results.find((r) => r.coderA)?.consensus.disagreed, 0);
 
-  // 합의: 순종 + 의견탐색만으로 결정
+  // 합의 화면에서 의견탐색으로 바꿀 수 있음 → 일치→수정
   res = await call(coderPOST, { action: "saveConsensusDecision", code: "90000001", messageId: 3, counts: { yielding: 1 }, inquiryOnly: true, rationale: "판단 근거를 묻는 질문" }, h2);
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.deepEqual(backend.db.coding_consensus.find((d) => Number(d.message_id) === 3).final_labels, ["yielding", "yielding#inquiry"]);
   const r3 = res.body.items.find((i) => i.messageId === 3);
-  assert.deepEqual([r3.kind, r3.decision.inquiryOnly, r3.decision.counts, r3.finalCountsExInquiry], ["resolved", true, { yielding: 1 }, {}]);
+  assert.deepEqual([r3.kind, r3.decision.inquiryOnly, r3.decision.counts, r3.finalCountsExInquiry], ["modified", true, { yielding: 1 }, {}]);
   assert.deepEqual([res.body.finalScores.participant.yielding, res.body.finalScores.participant["yielding#ex"]], [2, 0]);
 
   // 일치였던 메시지 1을 '일반 순종'으로 고치면 수정

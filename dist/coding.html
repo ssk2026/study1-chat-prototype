@@ -2544,8 +2544,6 @@ a.btn {
     const lines = ids
       .filter((id) => Boolean(a.counts[id]) !== Boolean(b?.counts[id]))
       .map((id) => `${labelById(id).name} ${a.counts[id] ? "○" : "×"}:${b?.counts[id] ? "○" : "×"}`);
-    // 둘 다 순종이지만 '의견 탐색/질문만'인지가 다름
-    if (b && a.inquiryOnly != null && b.inquiryOnly != null && a.inquiryOnly !== b.inquiryOnly) lines.push(`의견탐색 ${a.inquiryOnly ? "○" : "×"}:${b.inquiryOnly ? "○" : "×"}`);
     return lines.join("<br>");
   }
   const whereText = (item) =>
@@ -2569,7 +2567,7 @@ a.btn {
       .map((l) => {
         const color = labelById(l.labelId).color;
         const isY = l.labelId === inquiryLabel();
-        const diff = !other.counts[l.labelId] || (isY && other.inquiryOnly != null && Boolean(coder.inquiryOnly) !== Boolean(other.inquiryOnly));
+        const diff = !other.counts[l.labelId]; // 의견탐색 표시 차이는 불일치로 보지 않습니다
         const inq = isY && l.inquiry ? ` <small class="inq" title="${INQUIRY_NAME}로 표시한 드래그${l.inquiry < l.count ? ` (${l.count}개 중 ${l.inquiry}개 — 일반 순종이 섞여 있어 의견탐색 제외 계산에서도 순종 1)` : ""}">의견탐색${l.inquiry < l.count ? ` ${l.inquiry}/${l.count}` : ""}</small>` : "";
         return `<span class="cw-tag${diff ? " diff" : ""}" style="--label-color:${color}">${esc(labelById(l.labelId).name)}${l.count > 1 ? ` <small class="muted" title="같은 범주를 ${l.count}번 드래그했지만 메시지 단위라 1로 셉니다">드래그 ${l.count}</small>` : ""}${inq}${l.boundary ? ` <small>경계</small>` : ""}</span>`;
       })
@@ -2583,7 +2581,7 @@ a.btn {
     if (item.kind === "pending") why = diffText(item) || "범주 다름";
     else if (item.kind === "resolved") why = `최종<br>${esc(countsText(item.decision.counts, item.decision.inquiryOnly))}`;
     else if (item.kind === "modified") why = `원래 ${esc(countsText(item.coders[0].counts, item.coders[0].inquiryOnly))}<br>→ ${esc(countsText(item.decision.counts, item.decision.inquiryOnly))}`;
-    else why = Object.keys(item.coders[0]?.counts ?? {}).length ? esc(countsText(item.coders[0].counts, item.coders[0].inquiryOnly)) : "코딩 없음";
+    else why = Object.keys(item.coders[0]?.counts ?? {}).length ? esc(countsText(item.coders[0].counts, item.finalInquiryOnly)) : "코딩 없음";
     const hist = item.history?.length ? `<small class="cw-hist">이력 ${item.history.length}</small>` : "";
     return `<div class="cw-state"><span class="pill ${k.cls}">${k.text}</span><span>${why}</span>${hist}</div>`;
   }
@@ -2628,8 +2626,8 @@ a.btn {
     if (cw.drafts.has(item.messageId)) return cw.drafts.get(item.messageId);
     return {
       // 범주는 같고 의견탐색 여부만 다르면 그 범주를 미리 체크해 둡니다.
-      counts: { ...(item.decision?.counts ?? (item.agreed || item.disagreeReason === "inquiry" ? item.coders[0]?.counts : {}) ?? {}) },
-      inquiryOnly: Boolean(item.decision ? item.decision.inquiryOnly : item.agreed && item.coders[0]?.inquiryOnly),
+      counts: { ...(item.decision?.counts ?? (item.agreed ? item.coders[0]?.counts : {}) ?? {}) },
+      inquiryOnly: Boolean(item.decision ? item.decision.inquiryOnly : item.agreed && item.finalInquiryOnly),
       rationale: item.decision?.rationale ?? "",
     };
   }
@@ -2696,9 +2694,8 @@ a.btn {
         if (l.id !== inquiryLabel()) return row;
         // 순종 아래: '의견 탐색/질문만'인지 (의견탐색 제외 분석에서 이 메시지의 순종을 뺄지)
         const inq = coders.map((c) => c.inquiryOnly);
-        const inqDiffer = inq.every((v) => v != null) && inq.some((v) => v !== inq[0]);
         const inqOn = on && draft.inquiryOnly;
-        return `${row}<tr class="sub-row${inqDiffer ? " differ" : ""}"><td title="이 메시지의 순종이 모두 상대의 의견·판단 근거를 묻는 질문이면 체크">└ ${INQUIRY_NAME}만</td>${inq.map((v) => `<td class="num">${inquiryMark(v)}</td>`).join("")}<td><label class="cw-check${inqOn ? " on" : ""}" style="--label-color:#7c3aed"><input type="checkbox" data-pick-inquiry${inqOn ? " checked" : ""}${ro || !on ? " disabled" : ""} aria-label="${INQUIRY_NAME}만" /></label></td></tr>`;
+        return `${row}<tr class="sub-row"><td title="이 메시지의 순종이 모두 상대의 의견·판단 근거를 묻는 질문이면 체크">└ ${INQUIRY_NAME}만</td>${inq.map((v) => `<td class="num">${inquiryMark(v)}</td>`).join("")}<td><label class="cw-check${inqOn ? " on" : ""}" style="--label-color:#7c3aed"><input type="checkbox" data-pick-inquiry${inqOn ? " checked" : ""}${ro || !on ? " disabled" : ""} aria-label="${INQUIRY_NAME}만" /></label></td></tr>`;
       })
       .join("");
     const notes = coders

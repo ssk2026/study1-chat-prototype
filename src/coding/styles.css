@@ -547,6 +547,41 @@ body.armed .msg-text *::selection {
   background: var(--warn-soft);
   font-weight: 750;
 }
+.coding-item .inquiry-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+  cursor: pointer;
+  background: #fff;
+}
+.coding-item .inquiry-check.on {
+  border-color: #7c3aed;
+  color: #6d28d9;
+  background: #f3e8ff;
+  font-weight: 700;
+}
+.msg-text mark.inquiry {
+  text-decoration: underline wavy #7c3aed;
+  text-underline-offset: 3px;
+}
+.cw-tag small.inq {
+  color: #6d28d9;
+  font-weight: 700;
+}
+.cw-table tr.sub-row td,
+.grid tr.sub-row td {
+  font-size: 12px;
+  color: var(--muted);
+}
+.pill.inquiry {
+  color: #6d28d9;
+  background: #f3e8ff;
+}
 .msg-text mark.boundary {
   outline: 1.5px dashed var(--warn);
   outline-offset: 1px;

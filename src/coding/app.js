@@ -112,8 +112,9 @@
     $("#logoutBtn").textContent = role === "admin" ? "관리자 페이지로" : "나가기";
     $$('.tabs a[data-view="code"], .tabs a[data-view="review"]').forEach((a) => (a.hidden = role === "admin"));
     try {
-      const { labels, scope } = await api("labels");
+      const { labels, scope, inquiryLabel } = await api("labels");
       state.labels = labels;
+      if (inquiryLabel) state.inquiryLabel = inquiryLabel;
       applyScope(scope);
     } catch (error) {
       toast(error.message);
@@ -225,6 +226,9 @@
   }
 
   // 코딩 범위 경계마다 잘라, 겹치는 코딩을 모두 표시합니다.
+  // 순종(Y) 코딩에만 붙이는 '의견 탐색/질문' 표시 (민감도 분석용)
+  const inquiryLabel = () => state.inquiryLabel ?? "yielding";
+  const INQUIRY_NAME = "의견 탐색/질문";
   function highlighted(message, codings) {
     const text = message.content;
     const mine = codings.filter((c) => c.message_id === message.id);
@@ -243,7 +247,7 @@
       const top = covering[covering.length - 1];
       const names = covering.map((c) => labelById(c.label_id).name).join(", ");
       const focused = covering.some((c) => c.id === state.focusCoding);
-      html += `<mark data-ids="${covering.map((c) => c.id).join(" ")}" class="${covering.length > 1 ? "multi" : ""}${focused ? " focus" : ""}${covering.some((c) => c.boundary) ? " boundary" : ""}" style="--label-color:${labelById(top.label_id).color}" title="${esc(names)}${covering.some((c) => c.boundary) ? " · 경계" : ""}">${piece}</mark>`;
+      html += `<mark data-ids="${covering.map((c) => c.id).join(" ")}" class="${covering.length > 1 ? "multi" : ""}${focused ? " focus" : ""}${covering.some((c) => c.boundary) ? " boundary" : ""}${covering.some((c) => c.inquiry) ? " inquiry" : ""}" style="--label-color:${labelById(top.label_id).color}" title="${esc(names)}${covering.some((c) => c.inquiry) ? ` · ${INQUIRY_NAME}` : ""}${covering.some((c) => c.boundary) ? " · 경계" : ""}">${piece}</mark>`;
     }
     return html;
   }
@@ -340,6 +344,7 @@
             return `<li class="coding-item${state.focusCoding === c.id ? " focus" : ""}${c.boundary ? " boundary" : ""}" data-id="${c.id}" style="--label-color:${l.color}">
               <div class="row"><select data-relabel="${c.id}" ${busy} aria-label="레이블 바꾸기">${labelOptions(c.label_id)}</select><span class="muted small">${SPEAKERS[c.speaker]}${c.pending ? " · 저장 중…" : ""}</span></div>
               <q data-show="${c.id}" title="대화에서 위치 보기">${esc(c.quote)}</q>
+              ${c.label_id === inquiryLabel() ? `<label class="inquiry-check${c.inquiry ? " on" : ""}" title="상대의 의견·판단 근거를 묻는 질문이면 체크 — 나중에 이 부분을 빼고도 분석합니다"><input type="checkbox" data-inquiry="${c.id}"${c.inquiry ? " checked" : ""} ${busy} /> ${INQUIRY_NAME}</label>` : ""}
               <textarea class="memo" data-memo="${c.id}" rows="1" maxlength="1000" placeholder="메모" aria-label="메모" ${busy}>${esc(c.memo ?? "")}</textarea>
               <div class="actions">
                 <button class="btn small boundary-btn${c.boundary ? " on" : ""}" type="button" data-boundary="${c.id}" aria-pressed="${c.boundary ? "true" : "false"}" title="판단이 애매한 경계 사례로 표시" ${busy}>경계</button>
@@ -381,6 +386,21 @@
     }
   });
   $("#codingList").addEventListener("change", async (e) => {
+    const inquiry = e.target.closest("input[data-inquiry]");
+    if (inquiry) {
+      const id = Number(inquiry.dataset.inquiry);
+      const coding = findCoding(id);
+      inquiry.disabled = true;
+      try {
+        await api("updateCoding", { id, inquiry: inquiry.checked });
+        if (coding) coding.inquiry = inquiry.checked;
+        toast(inquiry.checked ? `'${INQUIRY_NAME}'로 표시했습니다.` : `'${INQUIRY_NAME}' 표시를 뺐습니다.`);
+      } catch (error) {
+        toast(error.message);
+      }
+      renderConversation();
+      return;
+    }
     const memo = e.target.closest("textarea[data-memo]");
     if (memo) {
       const id = Number(memo.dataset.memo);
@@ -401,6 +421,7 @@
       await api("updateCoding", { id, labelId: select.value });
       const coding = findCoding(id);
       if (coding) coding.label_id = select.value;
+      if (coding && select.value !== inquiryLabel()) coding.inquiry = false; // 순종이 아니면 서버도 표시를 뗍니다
       state.focusCoding = id;
       renderConversation();
       toast(`레이블을 '${labelById(select.value).name}'(으)로 바꿨습니다.`);
@@ -639,7 +660,7 @@
               <td><select data-relabel="${c.id}" ${locked ? "disabled" : ""}>${labelOptions(c.label_id)}</select></td>
               <td class="quote">${esc(c.quote)}</td>
               <td><input data-memo="${c.id}" value="${esc(c.memo)}" placeholder="메모" ${locked ? "disabled" : ""} /></td>
-              <td><label class="small"><input type="checkbox" data-boundary-check="${c.id}"${c.boundary ? " checked" : ""} ${locked ? "disabled" : ""} /> 경계</label></td>
+              <td><label class="small"><input type="checkbox" data-boundary-check="${c.id}"${c.boundary ? " checked" : ""} ${locked ? "disabled" : ""} /> 경계</label>${c.label_id === inquiryLabel() ? `<br /><label class="small"><input type="checkbox" data-inquiry-check="${c.id}"${c.inquiry ? " checked" : ""} ${locked ? "disabled" : ""} /> ${INQUIRY_NAME}</label>` : ""}</td>
               <td><button class="btn small" type="button" data-open="${esc(c.participant_code)}" data-id="${c.id}">대화에서 보기</button></td>
             </tr>`;
           })
@@ -651,8 +672,10 @@
     const relabel = e.target.closest("select[data-relabel]");
     const memo = e.target.closest("input[data-memo]");
     const flag = e.target.closest("input[data-boundary-check]");
+    const inquiry = e.target.closest("input[data-inquiry-check]");
     try {
       if (flag) await api("updateCoding", { id: Number(flag.dataset.boundaryCheck), boundary: flag.checked });
+      if (inquiry) await api("updateCoding", { id: Number(inquiry.dataset.inquiryCheck), inquiry: inquiry.checked });
       if (relabel) await api("updateCoding", { id: Number(relabel.dataset.relabel), labelId: relabel.value });
       if (memo) await api("updateCoding", { id: Number(memo.dataset.memo), memo: memo.value });
       toast("저장했습니다.");
@@ -764,7 +787,13 @@
       .map((l) => {
         const per = pair.perLabel.find((x) => x.labelId === l.id) ?? {};
         const a = pair.scores.coderA, b = pair.scores.coderB;
-        return `<tr><td><span class="dot" style="--label-color:${l.color}"></span>${esc(l.name)}</td><td class="num">${a.participant[l.id]}</td><td class="num">${b.participant[l.id]}</td><td class="num">${a.ai[l.id]}</td><td class="num">${b.ai[l.id]}</td><td class="num">${per.both ?? 0}</td><td class="num">${per.aOnly ?? 0}</td><td class="num">${per.bOnly ?? 0}</td><td class="num" title="${(per.both ?? 0) + (per.aOnly ?? 0) + (per.bOnly ?? 0) ? "" : "두 코더 모두 이 범주를 쓰지 않아 kappa를 계산할 수 없음"}">${(per.both ?? 0) + (per.aOnly ?? 0) + (per.bOnly ?? 0) ? num(per.kappa) : "-"}</td></tr>`;
+        const kappaCell = (p) => `<td class="num" title="${(p.both ?? 0) + (p.aOnly ?? 0) + (p.bOnly ?? 0) ? "" : "두 코더 모두 이 범주를 쓰지 않아 kappa를 계산할 수 없음"}">${(p.both ?? 0) + (p.aOnly ?? 0) + (p.bOnly ?? 0) ? num(p.kappa) : "-"}</td>`;
+        const row = `<tr><td><span class="dot" style="--label-color:${l.color}"></span>${esc(l.name)}</td><td class="num">${a.participant[l.id]}</td><td class="num">${b.participant[l.id]}</td><td class="num">${a.ai[l.id]}</td><td class="num">${b.ai[l.id]}</td><td class="num">${per.both ?? 0}</td><td class="num">${per.aOnly ?? 0}</td><td class="num">${per.bOnly ?? 0}</td>${kappaCell(per)}</tr>`;
+        // 순종 아래: 의견 탐색/질문으로 표시한 코딩을 뺀 값 (전체 일치율에는 안 들어감)
+        const ex = l.id === inquiryLabel() ? (pair.perLabelExtra ?? []).find((x) => x.baseLabelId === l.id) : null;
+        return ex
+          ? `${row}<tr class="sub-row" title="'${INQUIRY_NAME}'로 표시한 순종 코딩을 뺀 값입니다. 전체 일치율·kappa에는 들어가지 않습니다."><td>└ 의견탐색 제외</td><td colspan="4" class="muted small">민감도 분석용</td><td class="num">${ex.both}</td><td class="num">${ex.aOnly}</td><td class="num">${ex.bOnly}</td>${kappaCell(ex)}</tr>`
+          : row;
       })
       .join("")}</tbody></table>`;
   }
@@ -773,7 +802,7 @@
     return items
       .map((x) => {
         const l = labelById(x.labelId);
-        const extra = `${x.boundary ? ` <span class="pill none">경계</span>` : ""}${x.memos?.length ? `<small class="tag-memo">메모: ${x.memos.map(esc).join(" / ")}</small>` : ""}`;
+        const extra = `${x.inquiry ? ` <span class="pill inquiry">${INQUIRY_NAME}${x.inquiry < x.quotes.length ? ` ${x.inquiry}/${x.quotes.length}` : ""}</span>` : ""}${x.boundary ? ` <span class="pill none">경계</span>` : ""}${x.memos?.length ? `<small class="tag-memo">메모: ${x.memos.map(esc).join(" / ")}</small>` : ""}`;
         return `<span class="tag" style="--label-color:${l.color}"><strong style="display:inline;color:inherit">${esc(l.name)}${x.quotes.length > 1 ? ` ×${x.quotes.length}` : ""}</strong> · ${x.quotes.map((q) => `“${esc(q)}”`).join(" / ")}${extra}</span>`;
       })
       .join("");
@@ -940,17 +969,21 @@
   }
   const coderIn = (item, coderId) => item.coders.find((c) => c.coderId === coderId) ?? { coderId, counts: {}, labels: [], spans: [], rationale: "" };
   const LANE_COLORS = ["#2f6fdb", "#8a3ffc"];
-  const countsText = (counts) => {
+  const countsText = (counts, inquiryOnly = false) => {
     const ids = Object.entries(counts ?? {}).filter(([, n]) => n).map(([id]) => id);
-    return ids.length ? ids.map((id) => labelById(id).name).join(", ") : "해당 없음";
+    return ids.length ? ids.map((id) => `${labelById(id).name}${id === inquiryLabel() && inquiryOnly ? "(의견탐색)" : ""}`).join(", ") : "해당 없음";
   };
+  // 순종의 의견탐색 여부 표시: 모두 의견탐색 ○ / 일반 순종 포함 – / 순종 없음 빈칸
+  const inquiryMark = (v) => (v === true ? "○" : v === false ? `<span class="muted">–</span>` : "");
   function diffText(item) {
     const [a, b] = laneCoders().map((c) => coderIn(item, c.coderId));
     const ids = [...new Set([...Object.keys(a.counts), ...Object.keys(b?.counts ?? {})])];
-    return ids
+    const lines = ids
       .filter((id) => Boolean(a.counts[id]) !== Boolean(b?.counts[id]))
-      .map((id) => `${labelById(id).name} ${a.counts[id] ? "○" : "×"}:${b?.counts[id] ? "○" : "×"}`)
-      .join("<br>");
+      .map((id) => `${labelById(id).name} ${a.counts[id] ? "○" : "×"}:${b?.counts[id] ? "○" : "×"}`);
+    // 둘 다 순종이지만 '의견 탐색/질문만'인지가 다름
+    if (b && a.inquiryOnly != null && b.inquiryOnly != null && a.inquiryOnly !== b.inquiryOnly) lines.push(`의견탐색 ${a.inquiryOnly ? "○" : "×"}:${b.inquiryOnly ? "○" : "×"}`);
+    return lines.join("<br>");
   }
   const whereText = (item) =>
     [TASK_NAMES[item.taskCode] ?? "", item.opening ? "첫 메시지" : item.turn != null ? `${item.turn}턴` : "", item.role === "user" ? "참가자 발화" : "AI 발화"].filter(Boolean).join(" · ");
@@ -972,8 +1005,10 @@
     const tags = coder.labels
       .map((l) => {
         const color = labelById(l.labelId).color;
-        const diff = !other.counts[l.labelId];
-        return `<span class="cw-tag${diff ? " diff" : ""}" style="--label-color:${color}">${esc(labelById(l.labelId).name)}${l.count > 1 ? ` <small class="muted" title="같은 범주를 ${l.count}번 드래그했지만 메시지 단위라 1로 셉니다">드래그 ${l.count}</small>` : ""}${l.boundary ? ` <small>경계</small>` : ""}</span>`;
+        const isY = l.labelId === inquiryLabel();
+        const diff = !other.counts[l.labelId] || (isY && other.inquiryOnly != null && Boolean(coder.inquiryOnly) !== Boolean(other.inquiryOnly));
+        const inq = isY && l.inquiry ? ` <small class="inq" title="${INQUIRY_NAME}로 표시한 드래그${l.inquiry < l.count ? ` (${l.count}개 중 ${l.inquiry}개 — 일반 순종이 섞여 있어 의견탐색 제외 계산에서도 순종 1)` : ""}">의견탐색${l.inquiry < l.count ? ` ${l.inquiry}/${l.count}` : ""}</small>` : "";
+        return `<span class="cw-tag${diff ? " diff" : ""}" style="--label-color:${color}">${esc(labelById(l.labelId).name)}${l.count > 1 ? ` <small class="muted" title="같은 범주를 ${l.count}번 드래그했지만 메시지 단위라 1로 셉니다">드래그 ${l.count}</small>` : ""}${inq}${l.boundary ? ` <small>경계</small>` : ""}</span>`;
       })
       .join("");
     return `<div class="cw-lane"><div class="msg ${item.role === "user" ? "user" : "assistant"}"><span class="msg-meta">${meta}</span><div class="msg-text">${highlighted({ id: item.messageId, content: item.content }, coder.spans)}</div>${tags ? `<div class="cw-tags">${tags}</div>` : ""}</div></div>`;
@@ -983,9 +1018,9 @@
     const k = KIND[item.kind];
     let why = "";
     if (item.kind === "pending") why = diffText(item) || "범주 다름";
-    else if (item.kind === "resolved") why = `최종<br>${esc(countsText(item.decision.counts))}`;
-    else if (item.kind === "modified") why = `원래 ${esc(countsText(item.coders[0].counts))}<br>→ ${esc(countsText(item.decision.counts))}`;
-    else why = Object.keys(item.coders[0]?.counts ?? {}).length ? esc(countsText(item.coders[0].counts)) : "코딩 없음";
+    else if (item.kind === "resolved") why = `최종<br>${esc(countsText(item.decision.counts, item.decision.inquiryOnly))}`;
+    else if (item.kind === "modified") why = `원래 ${esc(countsText(item.coders[0].counts, item.coders[0].inquiryOnly))}<br>→ ${esc(countsText(item.decision.counts, item.decision.inquiryOnly))}`;
+    else why = Object.keys(item.coders[0]?.counts ?? {}).length ? esc(countsText(item.coders[0].counts, item.coders[0].inquiryOnly)) : "코딩 없음";
     const hist = item.history?.length ? `<small class="cw-hist">이력 ${item.history.length}</small>` : "";
     return `<div class="cw-state"><span class="pill ${k.cls}">${k.text}</span><span>${why}</span>${hist}</div>`;
   }
@@ -1029,7 +1064,9 @@
   function draftFor(item) {
     if (cw.drafts.has(item.messageId)) return cw.drafts.get(item.messageId);
     return {
-      counts: { ...(item.decision?.counts ?? (item.agreed ? item.coders[0]?.counts : {}) ?? {}) },
+      // 범주는 같고 의견탐색 여부만 다르면 그 범주를 미리 체크해 둡니다.
+      counts: { ...(item.decision?.counts ?? (item.agreed || item.disagreeReason === "inquiry" ? item.coders[0]?.counts : {}) ?? {}) },
+      inquiryOnly: Boolean(item.decision ? item.decision.inquiryOnly : item.agreed && item.coders[0]?.inquiryOnly),
       rationale: item.decision?.rationale ?? "",
     };
   }
@@ -1042,10 +1079,10 @@
         const who = esc(coderName(h.by, h.byName));
         const what =
           h.action === "clear"
-            ? `결정 취소 <span class="muted">(${esc(countsText(h.previousCounts))} → 원래 값)</span>`
+            ? `결정 취소 <span class="muted">(${esc(countsText(h.previousCounts, h.previousInquiryOnly))} → 원래 값)</span>`
             : h.previousCounts
-              ? `수정 <span class="muted">${esc(countsText(h.previousCounts))}</span> → <strong>${esc(countsText(h.counts))}</strong>`
-              : `결정 <strong>${esc(countsText(h.counts))}</strong>`;
+              ? `수정 <span class="muted">${esc(countsText(h.previousCounts, h.previousInquiryOnly))}</span> → <strong>${esc(countsText(h.counts, h.inquiryOnly))}</strong>`
+              : `결정 <strong>${esc(countsText(h.counts, h.inquiryOnly))}</strong>`;
         const why = h.action === "clear" ? (h.previousRationale ? `<span class="muted">이전 근거: ${esc(h.previousRationale)}</span>` : "") : h.rationale ? `<span>${esc(h.rationale)}</span>` : "";
         return `<li><div class="muted small">${esc(shortKst(h.at))} · ${who}</div><div>${what}</div>${why}</li>`;
       })
@@ -1055,10 +1092,15 @@
   function finalScoreTable(data) {
     const used = data.labels.filter((l) => l.active || data.finalScores.participant[l.id] || data.finalScores.ai[l.id]);
     return `<table class="grid"><thead><tr><th>범주</th><th>참가자</th><th>AI</th></tr></thead><tbody>${used
-      .map((l) => `<tr><td><span class="dot" style="--label-color:${l.color}"></span>${esc(l.name)}</td><td class="num">${data.finalScores.participant[l.id] ?? 0}</td><td class="num">${data.finalScores.ai[l.id] ?? 0}</td></tr>`)
+      .map((l) => `<tr><td><span class="dot" style="--label-color:${l.color}"></span>${esc(l.name)}</td><td class="num">${data.finalScores.participant[l.id] ?? 0}</td><td class="num">${data.finalScores.ai[l.id] ?? 0}</td></tr>${l.id === inquiryLabel() ? exInquiryRow(data.finalScores) : ""}`)
       .join("")}</tbody></table>
       <p class="muted small">그 범주가 붙은 메시지 수입니다(한 메시지에서는 1번만 셈). 미합의 메시지(${data.progress.pending}개)는 빠져 있습니다.</p>`;
   }
+
+  // '순종 (의견탐색 제외)' 행: 의견 탐색/질문만인 메시지를 뺀 순종 메시지 수
+  const exInquiryId = () => `${inquiryLabel()}#ex`;
+  const exInquiryRow = (scores) =>
+    `<tr class="sub-row"><td>└ ${esc(labelById(inquiryLabel()).name)} (의견탐색 제외)</td><td class="num">${scores.participant[exInquiryId()] ?? 0}</td><td class="num">${scores.ai[exInquiryId()] ?? 0}</td></tr>`;
 
   function decisionLabels(item) {
     // 사용 중인 범주 + 이 메시지에서 코더가 쓴 범주 + 이미 결정된 범주 (기준표 순서)
@@ -1087,15 +1129,21 @@
         const vals = coders.map((c) => Boolean(c.counts[l.id]));
         const differ = vals.some((v) => v !== vals[0]);
         const on = Boolean(draft.counts[l.id]);
-        return `<tr class="${differ ? "differ" : ""}"><td><span class="dot" style="--label-color:${l.color}"></span>${esc(l.name)}</td>${vals.map((v) => `<td class="num">${v ? "○" : "<span class=\"muted\">–</span>"}</td>`).join("")}<td><label class="cw-check${on ? " on" : ""}" style="--label-color:${l.color}"><input type="checkbox" data-pick="${esc(l.id)}"${on ? " checked" : ""}${ro ? " disabled" : ""} aria-label="${esc(l.name)} 최종 포함" /></label></td></tr>`;
+        const row = `<tr class="${differ ? "differ" : ""}"><td><span class="dot" style="--label-color:${l.color}"></span>${esc(l.name)}</td>${vals.map((v) => `<td class="num">${v ? "○" : "<span class=\"muted\">–</span>"}</td>`).join("")}<td><label class="cw-check${on ? " on" : ""}" style="--label-color:${l.color}"><input type="checkbox" data-pick="${esc(l.id)}"${on ? " checked" : ""}${ro ? " disabled" : ""} aria-label="${esc(l.name)} 최종 포함" /></label></td></tr>`;
+        if (l.id !== inquiryLabel()) return row;
+        // 순종 아래: '의견 탐색/질문만'인지 (의견탐색 제외 분석에서 이 메시지의 순종을 뺄지)
+        const inq = coders.map((c) => c.inquiryOnly);
+        const inqDiffer = inq.every((v) => v != null) && inq.some((v) => v !== inq[0]);
+        const inqOn = on && draft.inquiryOnly;
+        return `${row}<tr class="sub-row${inqDiffer ? " differ" : ""}"><td title="이 메시지의 순종이 모두 상대의 의견·판단 근거를 묻는 질문이면 체크">└ ${INQUIRY_NAME}만</td>${inq.map((v) => `<td class="num">${inquiryMark(v)}</td>`).join("")}<td><label class="cw-check${inqOn ? " on" : ""}" style="--label-color:#7c3aed"><input type="checkbox" data-pick-inquiry${inqOn ? " checked" : ""}${ro || !on ? " disabled" : ""} aria-label="${INQUIRY_NAME}만" /></label></td></tr>`;
       })
       .join("");
     const notes = coders
       .map((c, i) => {
         const mine = isMe(c.coderId);
         const extras = c.labels
-          .filter((l) => l.boundary || l.memos?.length)
-          .map((l) => `<div class="small">${esc(labelById(l.labelId).name)}${l.boundary ? ` <span class="pill none">경계</span>` : ""}${l.memos?.length ? ` 메모: ${l.memos.map(esc).join(" / ")}` : ""}</div>`)
+          .filter((l) => l.boundary || l.inquiry || l.memos?.length)
+          .map((l) => `<div class="small">${esc(labelById(l.labelId).name)}${l.inquiry ? ` <span class="pill inquiry">${INQUIRY_NAME}${l.inquiry < l.count ? ` ${l.inquiry}/${l.count}` : ""}</span>` : ""}${l.boundary ? ` <span class="pill none">경계</span>` : ""}${l.memos?.length ? ` 메모: ${l.memos.map(esc).join(" / ")}` : ""}</div>`)
           .join("");
         const body = mine
           ? `<textarea data-note="${item.messageId}" maxlength="2000" placeholder="이렇게 코딩한 근거. 칸을 벗어나면 저장됩니다.">${esc(c.rationale)}</textarea>`
@@ -1125,7 +1173,7 @@
       <div class="sec"><h3>최종 근거</h3>
         <textarea data-final maxlength="2000" placeholder="논의한 내용과 최종 판단 근거"${ro ? " disabled" : ""}>${esc(draft.rationale)}</textarea>
         ${decided}${buttons}
-        <p class="muted small">모두 0이면 '해당 없음'으로 결정됩니다.</p>
+        <p class="muted small">모두 0이면 '해당 없음'으로 결정됩니다. '${INQUIRY_NAME}만'은 순종을 골랐을 때만 정할 수 있습니다.</p>
       </div>
       <div class="sec"><h3>수정 이력${item.history?.length ? ` (${item.history.length})` : ""}</h3>${historyHtml(item)}</div>
       ${scores}
@@ -1224,18 +1272,27 @@
     }
     const item = data.items.find((i) => i.messageId === cw.selected);
     if (!item) return;
+    const pickInquiry = e.target.closest("input[data-pick-inquiry]");
+    if (pickInquiry) {
+      saveDraft().inquiryOnly = pickInquiry.checked;
+      pickInquiry.closest(".cw-check").classList.toggle("on", pickInquiry.checked);
+      return;
+    }
     const pick = e.target.closest("input[data-pick]");
     if (pick) {
       const draft = saveDraft();
       if (pick.checked) draft.counts[pick.dataset.pick] = 1;
       else delete draft.counts[pick.dataset.pick];
       pick.closest(".cw-check").classList.toggle("on", pick.checked);
+      if (pick.dataset.pick === inquiryLabel()) renderSide(); // 의견탐색 칸 켜고 끄기
       return;
     }
     const copy = e.target.closest("[data-copy]");
     if (copy) {
       const draft = saveDraft();
-      draft.counts = { ...coderIn(item, laneCoders()[Number(copy.dataset.copy)].coderId).counts };
+      const source = coderIn(item, laneCoders()[Number(copy.dataset.copy)].coderId);
+      draft.counts = { ...source.counts };
+      draft.inquiryOnly = Boolean(source.inquiryOnly);
       renderSide();
       return;
     }
@@ -1254,13 +1311,14 @@
         return;
       }
       const counts = Object.fromEntries(Object.entries(draft.counts).filter(([, n]) => n > 0));
+      const inquiryOnly = Boolean(counts[inquiryLabel()] && draft.inquiryOnly);
       button.disabled = true;
       try {
         const next = navTargets().nextPending ?? navTargets().next;
-        const fresh = await api("saveConsensusDecision", { code, messageId, counts, rationale });
+        const fresh = await api("saveConsensusDecision", { code, messageId, counts, inquiryOnly, rationale });
         cw.drafts.delete(messageId);
         state.consensus = fresh;
-        toast(`최종 결정: ${countsText(counts)}`);
+        toast(`최종 결정: ${countsText(counts, inquiryOnly)}`);
         if (next != null && !visibleItems().some((i) => i.messageId === next)) cw.view = "all";
         if (next != null) cw.selected = next;
         renderConsensus();
@@ -1291,9 +1349,13 @@
   // 메시지별 최종 범주와 근거를 모아 봅니다. 기본은 합의·수정한 메시지(근거가 있는 것)만.
   const fin = { data: null };
   const kindPill = (kind) => `<span class="pill ${KIND[kind].cls}">${KIND[kind].text}</span>`;
-  const labelChips = (counts) => {
+  const labelChips = (counts, inquiryOnly = false) => {
     const ids = Object.keys(counts ?? {}).filter((id) => counts[id]);
-    return ids.length ? ids.map((id) => `<span class="cw-tag" style="--label-color:${labelById(id).color}">${esc(labelById(id).name)}</span>`).join(" ") : `<span class="muted small">해당 없음</span>`;
+    return ids.length
+      ? ids
+          .map((id) => `<span class="cw-tag" style="--label-color:${labelById(id).color}">${esc(labelById(id).name)}${id === inquiryLabel() && inquiryOnly ? ` <small class="inq" title="순종이 모두 ${INQUIRY_NAME} — 의견탐색 제외 분석에서는 빠집니다">의견탐색</small>` : ""}</span>`)
+          .join(" ")
+      : `<span class="muted small">해당 없음</span>`;
   };
 
   async function loadFinals() {
@@ -1344,7 +1406,7 @@
       ? rows
           .map((r) => {
             const where = `${esc(TASK_NAMES[r.taskCode] ?? r.taskCode)}<br>${r.opening ? "첫 메시지" : `${r.turn}턴`} · ${r.role === "user" ? "참가자" : "AI"}`;
-            const coders = r.coders.map((c) => `<div class="fin-coder"><b>${name(c.coderId)}</b> ${labelChips(c.counts)}${c.rationale ? `<div class="muted small">${esc(c.rationale)}</div>` : ""}</div>`).join("");
+            const coders = r.coders.map((c) => `<div class="fin-coder"><b>${name(c.coderId)}</b> ${labelChips(c.counts, c.inquiryOnly)}${c.rationale ? `<div class="muted small">${esc(c.rationale)}</div>` : ""}</div>`).join("");
             const why = r.decision ? esc(r.decision.rationale) : r.kind === "agreed" ? `<span class="muted small">두 코더 일치 (근거 없음)</span>` : `<span class="muted small">아직 합의하지 않음</span>`;
             const who = r.decision ? `${esc(coderName(r.decision.decidedBy, r.decision.decidedByName))}<br><span class="muted small">${esc(shortKst(r.decision.decidedAt))}</span>` : "";
             const hist = r.history?.length ? `<details class="fin-hist"><summary>이력 ${r.history.length}</summary>${historyHtml(r)}</details>` : "";
@@ -1353,7 +1415,7 @@
               <td class="small">${where}</td>
               <td><div class="fin-text" title="눌러서 펼치기">${esc(r.content)}</div></td>
               <td>${coders}</td>
-              <td>${r.finalCounts ? labelChips(r.finalCounts) : `<span class="muted small">-</span>`}</td>
+              <td>${r.finalCounts ? labelChips(r.finalCounts, r.finalInquiryOnly) : `<span class="muted small">-</span>`}</td>
               <td>${kindPill(r.kind)}</td>
               <td class="fin-why">${why}${hist}</td>
               <td class="small">${who}<br><a class="btn small" href="#consensus/${esc(r.code)}/${r.messageId}">합의 화면</a></td>
@@ -1366,10 +1428,17 @@
 
   function finalsScoreTable(rows) {
     const score = { user: {}, ai: {} };
-    for (const r of rows) for (const [id, v] of Object.entries(r.finalCounts ?? {})) if (v) score[r.role === "user" ? "user" : "ai"][id] = (score[r.role === "user" ? "user" : "ai"][id] ?? 0) + 1;
+    for (const r of rows) {
+      const side = score[r.role === "user" ? "user" : "ai"];
+      for (const [id, v] of Object.entries(r.finalCounts ?? {})) if (v) side[id] = (side[id] ?? 0) + 1;
+      if (r.finalCountsExInquiry?.[inquiryLabel()]) side[exInquiryId()] = (side[exInquiryId()] ?? 0) + 1;
+    }
     const pending = rows.filter((r) => r.kind === "pending").length;
-    const used = state.labels.filter((l) => l.active || score.user[l.id] || score.ai[l.id]);
-    return `<table class="grid fin-score"><thead><tr><th>최종 점수</th>${used.map((l) => `<th><span class="dot" style="--label-color:${l.color}"></span>${esc(l.name)}</th>`).join("")}</tr></thead><tbody>
+    // 순종 바로 뒤에 '순종 (의견탐색 제외)' 열
+    const used = state.labels
+      .filter((l) => l.active || score.user[l.id] || score.ai[l.id])
+      .flatMap((l) => (l.id === inquiryLabel() ? [l, { id: exInquiryId(), name: `${l.name} (의견탐색 제외)`, color: l.color, ex: true }] : [l]));
+    return `<table class="grid fin-score"><thead><tr><th>최종 점수</th>${used.map((l) => `<th${l.ex ? ` class="muted"` : ""}><span class="dot" style="--label-color:${l.color}"></span>${esc(l.name)}</th>`).join("")}</tr></thead><tbody>
       <tr><td>참가자 발화</td>${used.map((l) => `<td class="num">${score.user[l.id] ?? 0}</td>`).join("")}</tr>
       <tr><td>AI 발화</td>${used.map((l) => `<td class="num">${score.ai[l.id] ?? 0}</td>`).join("")}</tr></tbody></table>
       <p class="muted small">범주가 붙은 메시지 수입니다.${pending ? ` 미합의 메시지 ${pending}개는 빠져 있습니다.` : ""}</p>`;

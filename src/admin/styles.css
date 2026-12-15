@@ -90,6 +90,14 @@ summary:focus-visible {
   border-color: transparent;
   background: transparent;
 }
+.btn.danger {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+.btn.danger:hover {
+  background: #fbd5d0;
+}
 .btn.small {
   padding: 5px 10px;
   font-size: 13px;

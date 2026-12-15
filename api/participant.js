@@ -6,7 +6,8 @@ import { supabaseRequest } from "../lib/supabase.js";
 
 const TASK1_CONDITION_CODE = "B_AI_COLLABORATIVE_PREDICTION";
 const TASK2_CONDITION_CODE = "COUNTER_POSITION_AI";
-const CODE_COLUMNS = "code,status,task_code,condition_code,task_plan,session_id,consented_at,started_at,task2_session_id,task2_status,task2_started_at";
+// '*'로 읽어 withdrawn_at 열(참여 중단)이 아직 없어도 동작합니다.
+const CODE_COLUMNS = "*";
 
 function normalizeCode(value) {
   return String(value ?? "").trim().toUpperCase();
@@ -18,7 +19,9 @@ function assertCode(code) {
 
 async function findCode(code) {
   const rows = await supabaseRequest(`participant_codes?code=eq.${encodeURIComponent(code)}&select=${CODE_COLUMNS}&limit=1`);
-  if (!rows?.length || rows[0].status === "withdrawn") throw new HttpError(404, "유효하지 않은 참가자 코드입니다.");
+  if (!rows?.length) throw new HttpError(404, "유효하지 않은 참가자 코드입니다.");
+  // 관리자가 참여를 중단한 코드
+  if (rows[0].withdrawn_at || rows[0].status === "withdrawn") throw new HttpError(403, "참여가 중단된 코드입니다. 궁금한 점은 연구진에게 문의해 주세요.");
   if (rows[0].task_code !== TASK1 || rows[0].condition_code !== TASK1_CONDITION_CODE) throw new HttpError(404, "유효하지 않은 참가자 코드입니다.");
   return rows[0];
 }

@@ -175,3 +175,37 @@ test("admin: 참가자 코드를 만든다", withBackend({}, async (backend) => 
   assert.ok(res.body.codes.every((c) => /^\d{8}$/.test(c)));
   assert.ok(backend.db.participant_codes.every((c) => c.task_plan === "2"));
 }));
+
+test("admin: 선택한 참가자 참여 중단 — 코드로 못 들어오고 진행 중 세션도 멈추며, 재개하면 이어서 할 수 있다", withBackend(
+  {
+    participant_codes: [code("90000001"), code("90000002", { session_id: "s1", status: "started", consented_at: "2026-11-20T00:00:00Z" })],
+    sessions: [session("s1", "TASK_1_DESERT")],
+  },
+  async (backend) => {
+    const h = await token();
+    let res = await call(adminPOST, { action: "setWithdrawn", codes: ["90000001", "90000002", "99999999"], withdrawn: true }, h);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual([res.body.updated, res.body.notFound], [["90000001", "90000002"], ["99999999"]]);
+    assert.ok(backend.db.participant_codes.every((c) => c.withdrawn_at));
+    assert.equal(backend.db.participant_codes[1].status, "started", "진행 기록은 그대로");
+    assert.equal(backend.db.sessions[0].status, "withdrawn", "진행 중 세션은 멈춤");
+
+    const blocked = await call(participantPOST, { action: "validate", code: "90000001" });
+    assert.equal(blocked.status, 403);
+    assert.match(blocked.body.error, /중단/);
+    const list = await call(adminPOST, { action: "list" }, h);
+    assert.deepEqual(list.body.participants.map((p) => p.overall), ["참여 중단", "참여 중단"]);
+    assert.equal((await call(adminPOST, { action: "setPlan", codes: ["90000001"], plan: "2-1" }, h)).body.locked[0], "90000001", "중단한 코드는 배정도 잠김");
+
+    // 이미 중단한 코드를 다시 중단하면 그대로
+    assert.deepEqual((await call(adminPOST, { action: "setWithdrawn", codes: ["90000001"], withdrawn: true }, h)).body.unchanged, ["90000001"]);
+
+    res = await call(adminPOST, { action: "setWithdrawn", codes: ["90000002"], withdrawn: false }, h);
+    assert.deepEqual(res.body.updated, ["90000002"]);
+    assert.equal(backend.db.participant_codes[1].withdrawn_at, null);
+    assert.equal(backend.db.sessions[0].status, "active", "재개하면 세션도 다시 진행");
+    assert.equal((await call(participantPOST, { action: "validate", code: "90000002" })).status, 200);
+    assert.equal((await call(participantPOST, { action: "validate", code: "90000001" })).status, 403, "선택하지 않은 코드는 계속 중단");
+    assert.equal((await call(adminPOST, { action: "setWithdrawn", codes: ["90000001"], withdrawn: true })).status, 401, "관리자만");
+  },
+));

@@ -143,7 +143,7 @@
     return [p.task1.startedAt, p.task2.startedAt].filter(Boolean).sort()[0] ?? p.consentedAt ?? null;
   }
   function completedAt(p) {
-    if (p.nextTask || !(p.task1.startedAt || p.task2.startedAt) || p.overall === "철회") return null;
+    if (p.nextTask || !(p.task1.startedAt || p.task2.startedAt) || p.overall === "참여 중단") return null;
     return [p.task1.completedAt, p.task2.completedAt].filter(Boolean).sort().pop() ?? null;
   }
   function sortRows(rows) {
@@ -184,7 +184,7 @@
         "과제 완료 · 설문 전": "active",
         "시작 전": "waiting",
         "동의함 · 과제 시작 전": "waiting",
-        철회: "danger",
+        "참여 중단": "danger",
         "설문 이동함": "active",
         오류: "danger",
         경고: "waiting",
@@ -249,7 +249,7 @@
       .map((p) => {
         const checked = state.selected.has(p.code);
         const planCell = p.planLocked
-          ? `<span class="lock">${esc(p.planLabel)} <small title="과제를 시작한 참가자는 배정을 바꿀 수 없습니다">시작 후 고정</small></span>`
+          ? `<span class="lock">${esc(p.planLabel)} ${p.overall === "참여 중단" ? `<small title="참여를 중단한 참가자는 배정을 바꿀 수 없습니다. '참여 재개' 후 바꿀 수 있습니다">중단됨</small>` : `<small title="과제를 시작한 참가자는 배정을 바꿀 수 없습니다">시작 후 고정</small>`}</span>`
           : `<select data-plan-code="${esc(p.code)}" aria-label="${esc(p.code)} 과제 배정">${Object.entries(PLAN_LABELS)
               .map(([v, l]) => `<option value="${v}"${v === p.plan ? " selected" : ""}>${l}</option>`)
               .join("")}</select>`;
@@ -283,6 +283,8 @@
     $("#exportBtn").textContent = `엑셀 다운로드 (${state.selected.size}명)`;
     $("#exportBtn").disabled = state.selected.size === 0;
     $("#applyPlan").disabled = state.selected.size === 0;
+    $("#withdrawBtn").disabled = state.selected.size === 0;
+    $("#resumeBtn").disabled = state.selected.size === 0;
   }
   ["#searchInput", "#statusFilter", "#planFilter", "#errorFilter", "#sortOrder"].forEach((id) => $(id).addEventListener("input", render));
   // 구분을 바꾸면 다른 구분에서 골라 둔 코드는 선택에서 빼서, 테스트 기록이 엑셀에 섞이지 않게 합니다.
@@ -330,6 +332,31 @@
     await load();
   }
   $("#applyPlan").addEventListener("click", () => changePlan([...state.selected], $("#bulkPlan").value));
+
+  /* ---------- 참여 중단 · 재개 ---------- */
+  async function changeWithdrawn(withdrawn) {
+    const codes = [...state.selected].sort();
+    if (!codes.length) return;
+    const preview = codes.slice(0, 10).join(", ") + (codes.length > 10 ? ` 외 ${codes.length - 10}명` : "");
+    const question = withdrawn
+      ? `선택한 ${codes.length}명의 참여를 중단할까요?\n${preview}\n\n중단하면 이 코드로 들어올 수 없고, 진행 중이던 과제도 더 이상 진행할 수 없습니다. 지금까지의 기록은 지우지 않으며, '참여 재개'로 되돌릴 수 있습니다.`
+      : `선택한 ${codes.length}명의 참여를 재개할까요?\n${preview}\n\n다시 코드로 들어와 멈춘 곳부터 이어 할 수 있습니다.`;
+    if (!confirm(question)) return;
+    const button = $(withdrawn ? "#withdrawBtn" : "#resumeBtn");
+    button.disabled = true;
+    try {
+      const result = await api("setWithdrawn", { codes, withdrawn });
+      const parts = [`${result.updated.length}명의 참여를 ${withdrawn ? "중단" : "재개"}했습니다.`];
+      if (result.unchanged.length) parts.push(`${result.unchanged.length}명은 이미 ${withdrawn ? "중단" : "참여 중"} 상태입니다.`);
+      if (result.notFound.length) parts.push(`찾을 수 없는 코드 ${result.notFound.length}개.`);
+      toast(parts.join(" "));
+    } catch (error) {
+      toast(`참여 ${withdrawn ? "중단" : "재개"}하지 못했습니다: ${error.message}`);
+    }
+    await load();
+  }
+  $("#withdrawBtn").addEventListener("click", () => changeWithdrawn(true));
+  $("#resumeBtn").addEventListener("click", () => changeWithdrawn(false));
 
   /* ---------- 코더 관리 ---------- */
   function renderCoders(coders) {

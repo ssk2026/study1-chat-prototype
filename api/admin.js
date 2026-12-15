@@ -1,5 +1,5 @@
 import { login, requireAdmin } from "../lib/admin-auth.js";
-import { createCodes, listErrors, listParticipants, participantRecords, setPlan, setSurvey } from "../lib/admin-data.js";
+import { createCodes, listErrors, listParticipants, participantRecords, setPlan, setSurvey, setWithdrawn } from "../lib/admin-data.js";
 import { errorResponse, HttpError, json, readJson } from "../lib/http.js";
 import { isPlan } from "../lib/plan.js";
 import { codingRounds, codingScope, codingsForCodes, finalCodingsForCodes, listCoders, listLabels, roundReport, saveCoder, setCodingScope, setRoundMembers } from "../lib/coding.js";
@@ -38,6 +38,9 @@ export async function POST(request) {
         if (!isPlan(body.plan)) throw new HttpError(400, "과제 배정 값이 올바르지 않습니다.");
         return json(await setPlan(codeList(body.codes), String(body.plan)));
       }
+      case "setWithdrawn":
+        // 선택한 참가자 참여 중단(withdrawn: true) · 재개(false)
+        return json(await setWithdrawn(codeList(body.codes), body.withdrawn === true));
       case "errors":
         return json({ errors: await listErrors(Number(body.limit) || 300) });
       case "setSurvey": {

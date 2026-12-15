@@ -70,7 +70,7 @@
               <option>진행 중</option>
               <option>과제 완료 · 설문 전</option>
               <option>사후 설문 완료</option>
-              <option>철회</option>
+              <option>참여 중단</option>
             </select>
           </label>
           <label class="field"><span>과제 배정</span>
@@ -87,6 +87,8 @@
           <div class="bulk-actions">
             <label class="field inline"><span>선택한 참가자 배정</span><select id="bulkPlan"></select></label>
             <button class="btn" id="applyPlan" type="button">배정 변경</button>
+            <button class="btn danger" id="withdrawBtn" type="button" title="선택한 참가자가 더 이상 코드로 들어오거나 과제를 이어 할 수 없게 합니다. 기록은 지우지 않습니다.">참여 중단</button>
+            <button class="btn" id="resumeBtn" type="button" title="참여 중단을 풀어 다시 들어올 수 있게 합니다.">참여 재개</button>
             <button class="btn primary" id="exportBtn" type="button">엑셀 다운로드</button>
           </div>
         </div>
